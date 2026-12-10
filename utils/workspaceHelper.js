@@ -112,14 +112,18 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
       to: recipients.join(', '),
       subject,
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;">
-          <div style="background: linear-gradient(135deg, #0f172a, #1e293b); color: #ffffff; padding: 18px 22px;">
-            <div style="font-size: 11px; color: #38bdf8; text-transform: uppercase; letter-spacing: 1px; font-weight: bold;">
-              Emyris Biolifesciences • Team Workspace
-            </div>
-            <h2 style="margin: 6px 0 0; font-size: 18px; color: #ffffff;">${subject}</h2>
-          </div>
-          <div style="padding: 20px 22px; color: #334155; font-size: 13px; line-height: 1.55;">
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; overflow: hidden; background-color: #ffffff;">
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #ecfdf5; border-bottom: 3px solid #059669;">
+            <tr>
+              <td style="padding: 18px 22px;">
+                <div style="font-size: 11px; color: #047857; text-transform: uppercase; letter-spacing: 1px; font-weight: bold;">
+                  Emyris Biolifesciences • Team Workspace
+                </div>
+                <h2 style="margin: 6px 0 0; font-size: 18px; color: #0f172a; line-height: 1.35;">${subject}</h2>
+              </td>
+            </tr>
+          </table>
+          <div style="padding: 20px 22px; background-color: #ffffff; color: #1e293b; font-size: 13px; line-height: 1.55;">
             ${htmlBody}
           </div>
         </div>

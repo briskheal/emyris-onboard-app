@@ -4,7 +4,7 @@ import {
   Video, Calendar, Clock, Users, Plus, ExternalLink, Copy, Check,
   Send, MessageSquarePlus, Trash2, Edit3,
   RefreshCw, Search, RotateCcw, X, Table2, LayoutList, Mic, MicOff,
-  Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail, Maximize2, Minimize2, History
+  Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail, Maximize2, Minimize2, History, Share2
 } from 'lucide-react';
 
 const MONTH_NAMES = [
@@ -66,6 +66,20 @@ function buildGoogleCalendarUrl(m: any) {
   const emails = [m.assignedToEmail, m.meetingWithEmail].filter(Boolean).join(',');
   if (emails) params.set('add', emails);
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function buildWhatsAppShareUrl(m: any) {
+  const lines = [
+    `*Emyris Biolifesciences — Team Workspace*`,
+    `*Meeting / Assignment:* ${m.title || ''}`,
+    `*Date & Time:* ${formatDDMMYYYY(m.meetingDate)} at ${m.meetingTime || ''}`,
+    m.assignedTo ? `*Assigned By:* ${m.assignedTo}` : '',
+    m.meetingWith ? `*Participants:* ${m.meetingWith}` : '',
+    m.meetLink ? `*Google Meet Link:* ${m.meetLink}` : '',
+    ...(m.taskItems || []).map((t: any, i: number) => `${i + 1}. ${t.title}${t.frequency ? ` (${t.frequency})` : ''}`),
+    `Track & update at: https://emyrishr.in`,
+  ].filter(Boolean);
+  return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 function getTaskHistoryEntries(meeting: any, task: any) {
@@ -841,6 +855,7 @@ export default function Workspace() {
                       {m.meetLink && (
                         <a href={m.meetLink} target="_blank" rel="noreferrer" className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded">Join Meet</a>
                       )}
+                      <a href={buildWhatsAppShareUrl(m)} target="_blank" rel="noreferrer" className="text-[10px] bg-green-700 hover:bg-green-600 text-white px-2 py-0.5 rounded">WhatsApp</a>
                       <a href={buildGoogleCalendarUrl(m)} target="_blank" rel="noreferrer" className="text-[10px] bg-slate-800 border border-slate-600 text-slate-200 px-2 py-0.5 rounded">Google Calendar</a>
                     </div>
                   </div>
@@ -1001,7 +1016,10 @@ export default function Workspace() {
                 {m.meetLink && (
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2 text-xs">
                     <a href={m.meetLink} target="_blank" rel="noreferrer" className="text-emerald-400 font-mono truncate hover:underline">{m.meetLink}</a>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <a href={buildWhatsAppShareUrl(m)} target="_blank" rel="noreferrer" className="bg-green-700 hover:bg-green-600 text-white text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1">
+                        <Share2 size={11} /> WhatsApp
+                      </a>
                       <a href={buildGoogleCalendarUrl(m)} target="_blank" rel="noreferrer" className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-semibold px-2.5 py-1 rounded flex items-center gap-1">
                         <Calendar size={11} /> Google Calendar
                       </a>

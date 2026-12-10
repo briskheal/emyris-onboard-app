@@ -81,6 +81,20 @@ function buildGoogleCalendarUrl(m: any) {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
+function buildWhatsAppShareUrl(m: any) {
+  const lines = [
+    `*Emyris Biolifesciences — Regional Workspace*`,
+    `*Meeting / Assignment:* ${m.title || ''}`,
+    `*Date & Time:* ${formatDDMMYYYY(m.meetingDate)} at ${m.meetingTime || ''}`,
+    m.assignedTo ? `*Assigned By:* ${m.assignedTo}` : '',
+    m.meetingWith ? `*Participants:* ${m.meetingWith}` : '',
+    m.meetLink ? `*Google Meet Link:* ${m.meetLink}` : '',
+    ...(m.taskItems || []).map((t: any, i: number) => `${i + 1}. ${t.title}${t.frequency ? ` (${t.frequency})` : ''}`),
+    `Track & update at: https://emyrishr.in`,
+  ].filter(Boolean);
+  return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
 function getTaskHistoryEntries(meeting: any, task: any) {
   const list: any[] = [];
   const seen = new Set<string>();
@@ -711,6 +725,7 @@ export default function ManagerWorkspace() {
                       {e.meeting.meetLink && (
                         <a href={e.meeting.meetLink} target="_blank" rel="noreferrer" style={{ background: '#059669', color: '#fff', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, textDecoration: 'none' }}>Join Meet</a>
                       )}
+                      <a href={buildWhatsAppShareUrl(e.meeting)} target="_blank" rel="noreferrer" style={{ background: '#15803d', color: '#fff', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, textDecoration: 'none' }}>WhatsApp</a>
                       <a href={buildGoogleCalendarUrl(e.meeting)} target="_blank" rel="noreferrer" style={{ background: '#1e293b', color: '#cbd5e1', border: '1px solid #475569', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 600, textDecoration: 'none' }}>Google Calendar</a>
                     </div>
                   </div>
@@ -801,6 +816,7 @@ export default function ManagerWorkspace() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <a href={buildWhatsAppShareUrl(m)} target="_blank" rel="noreferrer" style={{ background: '#15803d', color: '#fff', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>WhatsApp</a>
                     <a href={buildGoogleCalendarUrl(m)} target="_blank" rel="noreferrer" style={{ background: '#0f172a', color: '#cbd5e1', border: '1px solid #475569', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Calendar size={12} /> Google Calendar</a>
                     {m.meetLink && <a href={m.meetLink} target="_blank" rel="noreferrer" style={{ background: '#059669', color: '#fff', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><ExternalLink size={12} /> Join Meet</a>}
                     <button onClick={() => { setNotesTarget(m); setNotesRaw(''); setNotesSummary(''); setNotesActionItems([]); setNotesError(''); }} style={{ background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', border: '1px solid rgba(16,185,129,0.45)', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><FileText size={12} /> Notes &amp; Actions</button>
