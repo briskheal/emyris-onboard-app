@@ -138,12 +138,17 @@ const SalarySlipTemplate: React.FC<Props> = ({ data, preparedBy, sanctionedBy, m
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={{ borderTop: borderStyle, borderBottom: borderStyle, borderRight: borderStyle, padding: '10px', textAlign: 'left', width: '50%' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ textDecoration: 'underline' }}>EARNINGS</span>
-                  <span style={{ paddingRight: '40px' }}>Payable</span>
-                  <span>Paid</span>
-                </div>
+              <th style={{ borderTop: borderStyle, borderBottom: borderStyle, borderRight: borderStyle, padding: '8px 10px', textAlign: 'left', width: '50%' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <tbody>
+                    <tr>
+                      <td style={{ width: '48%', textDecoration: 'underline', fontWeight: 'bold' }}>EARNINGS</td>
+                      <td style={{ width: '4%' }}></td>
+                      <td style={{ width: '24%', textAlign: 'right', paddingRight: '8px', fontWeight: 'bold' }}>Payable</td>
+                      <td style={{ width: '24%', textAlign: 'right', fontWeight: 'bold' }}>Paid</td>
+                    </tr>
+                  </tbody>
+                </table>
               </th>
               <th style={{ borderTop: borderStyle, borderBottom: borderStyle, padding: '10px', textAlign: 'left', width: '50%' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -155,15 +160,28 @@ const SalarySlipTemplate: React.FC<Props> = ({ data, preparedBy, sanctionedBy, m
           </thead>
           <tbody>
             <tr>
-              <td style={{ borderRight: borderStyle, padding: '10px', verticalAlign: 'top' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold', width:'150px'}}>Basic Fixed</span> <span>: {origBasic}</span> <span>{basic}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold', width:'150px'}}>HRA</span> <span>: {origHra}</span> <span>{hra}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold', width:'150px'}}>LTA</span> <span>: {origLta}</span> <span>{lta}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold', width:'150px'}}>Conveyance Allowance</span> <span>: {origConv}</span> <span>{conv}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold', width:'150px'}}>Medical</span> <span>: {origMed}</span> <span>{med}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold', width:'150px'}}>Special Allowance</span> <span>: {origSpecial}</span> <span>{special}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold', width:'150px'}}>Educ Allowance</span> <span>: {origEdu}</span> <span>{edu}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '20px' }}><span style={{fontWeight:'bold', width:'150px'}}>Fixed Allowance</span> <span>: {fixed}</span> <span>{fixed}</span></div>
+              <td style={{ borderRight: borderStyle, padding: '8px 10px', verticalAlign: 'top' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <tbody>
+                    {[
+                      ['Basic Fixed', origBasic, basic],
+                      ['HRA', origHra, hra],
+                      ['LTA', origLta, lta],
+                      ['Conveyance Allowance', origConv, conv],
+                      ['Medical', origMed, med],
+                      ['Special Allowance', origSpecial, special],
+                      ['Educ Allowance', origEdu, edu],
+                      ['Fixed Allowance', fixed, fixed],
+                    ].map(([label, payableVal, paidVal]) => (
+                      <tr key={String(label)}>
+                        <td style={{ width: '48%', fontWeight: 'bold', paddingBottom: '5px', whiteSpace: 'nowrap' }}>{label}</td>
+                        <td style={{ width: '4%', textAlign: 'center', paddingBottom: '5px' }}>:</td>
+                        <td style={{ width: '24%', textAlign: 'right', paddingRight: '8px', paddingBottom: '5px' }}>{payableVal}</td>
+                        <td style={{ width: '24%', textAlign: 'right', paddingBottom: '5px' }}>{paidVal}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </td>
               <td style={{ padding: '10px', verticalAlign: 'top' }}>
                 {parseFloat(pt) > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold'}}>Professional Tax (PT)</span> <span>: {pt}</span></div>}
@@ -182,10 +200,17 @@ const SalarySlipTemplate: React.FC<Props> = ({ data, preparedBy, sanctionedBy, m
               </td>
             </tr>
             <tr>
-              <td style={{ borderTop: borderStyle, borderRight: borderStyle, padding: '10px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                  <span>Gross Total</span> <span>: {f(data.originalGross)}</span> <span>{f(data.baseNetSalary)}</span>
-                </div>
+              <td style={{ borderTop: borderStyle, borderRight: borderStyle, padding: '8px 10px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontWeight: 'bold' }}>
+                  <tbody>
+                    <tr>
+                      <td style={{ width: '48%' }}>Gross Total</td>
+                      <td style={{ width: '4%', textAlign: 'center' }}>:</td>
+                      <td style={{ width: '24%', textAlign: 'right', paddingRight: '8px' }}>{f(data.originalGross)}</td>
+                      <td style={{ width: '24%', textAlign: 'right' }}>{f(data.baseNetSalary)}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </td>
               <td style={{ borderTop: borderStyle, padding: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>

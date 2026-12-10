@@ -136,8 +136,9 @@ const PayrunSystem: React.FC = () => {
     };
 
     const handleAttendanceChange = (index: number, field: 'present' | 'absent' | 'leave' | 'holiday', valStr: string) => {
+        const isBlank = valStr.trim() === '';
         const rawVal = parseFloat(valStr);
-        const val = isNaN(rawVal) ? 0 : Math.max(0, rawVal);
+        const val = isBlank ? 0 : (isNaN(rawVal) ? 0 : Math.max(0, rawVal));
         const updated = [...previews];
         const p = { ...updated[index] };
         const totalMonthDays = parseFloat(p.totalMonthDays) || 31;
@@ -158,7 +159,7 @@ const PayrunSystem: React.FC = () => {
         }
 
         const clampedVal = Math.min(totalMonthDays, val);
-        p[field] = clampedVal;
+        p[field] = isBlank ? '' : clampedVal;
 
         if (field === 'absent') {
             p.present = Math.max(0, totalMonthDays - (clampedVal + (parseFloat(p.leave) || 0) + (parseFloat(p.holiday) || 0)));
@@ -246,61 +247,132 @@ const PayrunSystem: React.FC = () => {
         } catch (e) {}
     };
 
-    const handlePenaltyChange = (index: number, daysStr: string) => {
-        const days = parseFloat(daysStr) || 0;
-        const updated = [...previews];
-        const p = updated[index];
-        p.penaltyDays = days;
-        p.salDed = Math.round(days * parseFloat(p.dailyRate));
-        p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
-        p.isDirty = true;
-        p.rowSaved = false;
-        setPreviews(updated);
-    };
-
-    const handlePTChange = (index: number, valStr: string) => {
-        const val = Math.round(parseFloat(valStr) || 0);
-        const updated = [...previews];
-        const p = updated[index];
-        p.ptDed = val;
-        p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
-        p.isDirty = true;
-        p.rowSaved = false;
-        setPreviews(updated);
-    };
-
-    const handlePFChange = (index: number, valStr: string) => {
-        const val = Math.round(parseFloat(valStr) || 0);
-        const updated = [...previews];
-        const p = updated[index];
-        p.pfDed = val;
-        p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
-        p.isDirty = true;
-        p.rowSaved = false;
-        setPreviews(updated);
-    };
-
-    const handleExpenseChange = (index: number, valStr: string) => {
-        const val = Math.round(parseFloat(valStr) || 0);
-        const updated = [...previews];
-        const p = updated[index];
-        p.expense = val;
-        p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
-        p.isDirty = true;
-        p.rowSaved = false;
-        setPreviews(updated);
-    };
-
-    const handleSalAdvnChange = (index: number, valStr: string) => {
-        const val = Math.round(parseFloat(valStr) || 0);
+    const handlePenaltyChange = (index: number, valStr: string) => {
+        const isBlank = valStr.trim() === '';
+        const raw = parseFloat(valStr);
+        const numVal = isBlank ? 0 : (isNaN(raw) ? 0 : raw);
         const updated = [...previews];
         const p = { ...updated[index] };
-        p.advDed = val;
-        p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
+        p.penaltyDays = isBlank ? '' : numVal;
+        p.salDed = Math.round(numVal * parseFloat(p.dailyRate || 0));
+        const pf = p.pfDed === '' ? 0 : (parseFloat(p.pfDed) || 0);
+        const pt = p.ptDed === '' ? 0 : (parseFloat(p.ptDed) || 0);
+        const sd = p.salDed === '' ? 0 : (parseFloat(p.salDed) || 0);
+        const ld = p.loanDed === '' ? 0 : (parseFloat(p.loanDed) || 0);
+        const ad = p.advDed === '' ? 0 : (parseFloat(p.advDed) || 0);
+        const ex = p.expense === '' ? 0 : (parseFloat(p.expense) || 0);
+        p.finalSalary = Math.round((parseFloat(p.baseNetSalary) || 0) - sd - pt - pf - ld - ad + ex);
         p.isDirty = true;
         p.rowSaved = false;
         updated[index] = p;
         setPreviews(updated);
+    };
+
+    const handlePTChange = (index: number, valStr: string) => {
+        const isBlank = valStr.trim() === '';
+        const raw = parseFloat(valStr);
+        const numVal = isBlank ? 0 : (isNaN(raw) ? 0 : Math.round(raw));
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        p.ptDed = isBlank ? '' : numVal;
+        
+        const pf = p.pfDed === '' ? 0 : (parseFloat(p.pfDed) || 0);
+        const pt = p.ptDed === '' ? 0 : (parseFloat(p.ptDed) || 0);
+        const sd = p.salDed === '' ? 0 : (parseFloat(p.salDed) || 0);
+        const ld = p.loanDed === '' ? 0 : (parseFloat(p.loanDed) || 0);
+        const ad = p.advDed === '' ? 0 : (parseFloat(p.advDed) || 0);
+        const ex = p.expense === '' ? 0 : (parseFloat(p.expense) || 0);
+        p.finalSalary = Math.round((parseFloat(p.baseNetSalary) || 0) - sd - pt - pf - ld - ad + ex);
+        p.isDirty = true;
+        p.rowSaved = false;
+        updated[index] = p;
+        setPreviews(updated);
+    };
+
+    const handlePFChange = (index: number, valStr: string) => {
+        const isBlank = valStr.trim() === '';
+        const raw = parseFloat(valStr);
+        const numVal = isBlank ? 0 : (isNaN(raw) ? 0 : Math.round(raw));
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        p.pfDed = isBlank ? '' : numVal;
+        
+        const pf = p.pfDed === '' ? 0 : (parseFloat(p.pfDed) || 0);
+        const pt = p.ptDed === '' ? 0 : (parseFloat(p.ptDed) || 0);
+        const sd = p.salDed === '' ? 0 : (parseFloat(p.salDed) || 0);
+        const ld = p.loanDed === '' ? 0 : (parseFloat(p.loanDed) || 0);
+        const ad = p.advDed === '' ? 0 : (parseFloat(p.advDed) || 0);
+        const ex = p.expense === '' ? 0 : (parseFloat(p.expense) || 0);
+        p.finalSalary = Math.round((parseFloat(p.baseNetSalary) || 0) - sd - pt - pf - ld - ad + ex);
+        p.isDirty = true;
+        p.rowSaved = false;
+        updated[index] = p;
+        setPreviews(updated);
+    };
+
+    const handleExpenseChange = (index: number, valStr: string) => {
+        const isBlank = valStr.trim() === '';
+        const raw = parseFloat(valStr);
+        const numVal = isBlank ? 0 : (isNaN(raw) ? 0 : Math.round(raw));
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        p.expense = isBlank ? '' : numVal;
+        
+        const pf = p.pfDed === '' ? 0 : (parseFloat(p.pfDed) || 0);
+        const pt = p.ptDed === '' ? 0 : (parseFloat(p.ptDed) || 0);
+        const sd = p.salDed === '' ? 0 : (parseFloat(p.salDed) || 0);
+        const ld = p.loanDed === '' ? 0 : (parseFloat(p.loanDed) || 0);
+        const ad = p.advDed === '' ? 0 : (parseFloat(p.advDed) || 0);
+        const ex = p.expense === '' ? 0 : (parseFloat(p.expense) || 0);
+        p.finalSalary = Math.round((parseFloat(p.baseNetSalary) || 0) - sd - pt - pf - ld - ad + ex);
+        p.isDirty = true;
+        p.rowSaved = false;
+        updated[index] = p;
+        setPreviews(updated);
+    };
+
+    const handleSalAdvnChange = (index: number, valStr: string) => {
+        const isBlank = valStr.trim() === '';
+        const raw = parseFloat(valStr);
+        const numVal = isBlank ? 0 : (isNaN(raw) ? 0 : Math.round(raw));
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        p.advDed = isBlank ? '' : numVal;
+        
+        const pf = p.pfDed === '' ? 0 : (parseFloat(p.pfDed) || 0);
+        const pt = p.ptDed === '' ? 0 : (parseFloat(p.ptDed) || 0);
+        const sd = p.salDed === '' ? 0 : (parseFloat(p.salDed) || 0);
+        const ld = p.loanDed === '' ? 0 : (parseFloat(p.loanDed) || 0);
+        const ad = p.advDed === '' ? 0 : (parseFloat(p.advDed) || 0);
+        const ex = p.expense === '' ? 0 : (parseFloat(p.expense) || 0);
+        p.finalSalary = Math.round((parseFloat(p.baseNetSalary) || 0) - sd - pt - pf - ld - ad + ex);
+        p.isDirty = true;
+        p.rowSaved = false;
+        updated[index] = p;
+        setPreviews(updated);
+    };
+
+    const handleFinalSalaryChange = (index: number, valStr: string) => {
+        const isBlank = valStr.trim() === '';
+        const raw = parseFloat(valStr);
+        const val = isBlank ? '' : (isNaN(raw) ? 0 : Math.round(raw));
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        p.finalSalary = val;
+        p.isDirty = true;
+        p.rowSaved = false;
+        updated[index] = p;
+        setPreviews(updated);
+    };
+
+    const handleFieldBlur = (index: number, field: string) => {
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        if (p[field] === '' || p[field] === undefined || p[field] === null) {
+            p[field] = 0;
+            updated[index] = p;
+            setPreviews(updated);
+        }
     };
 
     const saveRow = async (index: number) => {
@@ -706,32 +778,43 @@ const PayrunSystem: React.FC = () => {
                                             </td>
                                             <td style={{ textAlign: 'center', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
                                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.present} onChange={(e) => handleAttendanceChange(idx, 'present', e.target.value)} title="Present Days (P)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem', fontWeight: 'bold' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.present} onChange={(e) => handleAttendanceChange(idx, 'present', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'present')} title="Present Days (P)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem', fontWeight: 'bold' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.absent} onChange={(e) => handleAttendanceChange(idx, 'absent', e.target.value)} title="Absent Days (A)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.absent} onChange={(e) => handleAttendanceChange(idx, 'absent', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'absent')} title="Absent Days (A)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.leave} onChange={(e) => handleAttendanceChange(idx, 'leave', e.target.value)} title="Leave Days (L)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.leave} onChange={(e) => handleAttendanceChange(idx, 'leave', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'leave')} title="Leave Days (L)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.holiday} onChange={(e) => handleAttendanceChange(idx, 'holiday', e.target.value)} title="Holiday Days (H)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.holiday} onChange={(e) => handleAttendanceChange(idx, 'holiday', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'holiday')} title="Holiday Days (H)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                 </div>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.ptDed} onChange={(e) => handlePTChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.ptDed} onChange={(e) => handlePTChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'ptDed')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.pfDed} onChange={(e) => handlePFChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.pfDed} onChange={(e) => handlePFChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'pfDed')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" step="0.5" value={p.penaltyDays} onChange={(e) => handlePenaltyChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"   value={p.penaltyDays} onChange={(e) => handlePenaltyChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'penaltyDays')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.expense} onChange={(e) => handleExpenseChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.expense} onChange={(e) => handleExpenseChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'expense')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.advDed} onChange={(e) => handleSalAdvnChange(idx, e.target.value)} title="Salary Advance Deduction" className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.advDed} onChange={(e) => handleSalAdvnChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'advDed')} title="Salary Advance Deduction" className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
-                                            <td style={{ textAlign: 'right', fontWeight: 'bold', fontSize: '1.05rem' }}>
-                                                {p.finalSalary}
+                                            <td style={{ textAlign: 'right' }}>
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    value={p.finalSalary}
+                                                    onChange={(e) => handleFinalSalaryChange(idx, e.target.value)}
+                                                    onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }}
+                                                    onFocus={(e) => e.currentTarget.select()}
+                                                    onBlur={() => handleFieldBlur(idx, 'finalSalary')}
+                                                    className="form-input-sm"
+                                                    style={{ width: '72px', textAlign: 'right', padding: '2px 6px', fontSize: '0.88rem', fontWeight: 'bold' }}
+                                                    title="Manually adjust Final Net Salary"
+                                                />
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
                                                 <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
