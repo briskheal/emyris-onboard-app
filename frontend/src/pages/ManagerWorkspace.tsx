@@ -823,7 +823,7 @@ export default function ManagerWorkspace() {
       {/* CREATE REGIONAL MEETING MODAL */}
       {showCreateModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
-          <div style={{ ...cardStyle, width: '100%', maxWidth: '640px', margin: '12px auto', maxHeight: '90vh', overflowY: 'auto', padding: '18px' }}>
+          <div style={{ ...cardStyle, width: '100%', maxWidth: '640px', margin: '12px auto', maxHeight: '90vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box', padding: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #334155', paddingBottom: '10px', marginBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', color: '#fff' }}>Schedule Regional Meeting &amp; Assign Tasks</h3>
               <button onClick={() => setShowCreateModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><X size={18} /></button>
@@ -841,16 +841,16 @@ export default function ManagerWorkspace() {
               </div>
 
               {/* All Active Employees Dropdown (Individual or Select All) */}
-              <div style={{ position: 'relative' }}>
+              <div style={{ position: 'relative', minWidth: 0 }}>
                 <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 700 }}>SELECT PARTICIPANTS / EMPLOYEES (INDIVIDUAL OR ALL — {employees.length})</label>
-                <button type="button" onClick={() => setEmpDropdownOpen(!empDropdownOpen)} style={{ ...inputStyle, marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', textAlign: 'left' }}>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {selectedIds.length > 0 ? `${selectedIds.length} selected: ${newForm.meetingWith}` : 'Tick individual employees or Select All...'}
+                <button type="button" onClick={() => setEmpDropdownOpen(!empDropdownOpen)} style={{ ...inputStyle, marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', cursor: 'pointer', textAlign: 'left', overflow: 'hidden' }}>
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {selectedIds.length > 0 ? `${selectedIds.length} employee(s) selected` : 'Tick individual employees or Select All...'}
                   </span>
-                  <Users size={14} color="#94a3b8" />
+                  <Users size={14} color="#94a3b8" style={{ flexShrink: 0 }} />
                 </button>
                 {empDropdownOpen && (
-                  <div style={{ position: 'absolute', zIndex: 30, width: '100%', marginTop: '4px', background: '#020617', border: '1px solid #475569', borderRadius: '8px', padding: '8px', maxHeight: '200px', overflowY: 'auto', boxShadow: '0 10px 25px rgba(0,0,0,0.6)' }}>
+                  <div style={{ position: 'absolute', zIndex: 30, left: 0, right: 0, width: '100%', boxSizing: 'border-box', marginTop: '4px', background: '#020617', border: '1px solid #475569', borderRadius: '8px', padding: '8px', maxHeight: '200px', overflowY: 'auto', overflowX: 'hidden', boxShadow: '0 10px 25px rgba(0,0,0,0.6)' }}>
                     <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
                       <input value={empSearch} onChange={(e) => setEmpSearch(e.target.value)} placeholder="Search employee..." style={{ ...inputStyle, flex: 1, padding: '5px 8px' }} />
                       <button type="button" onClick={toggleSelectAllEmployees} style={{ background: '#1e293b', border: '1px solid #475569', color: '#fcd34d', borderRadius: '6px', padding: '4px 8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
@@ -894,7 +894,7 @@ export default function ManagerWorkspace() {
                   <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: [...newForm.taskItems, { title: '', followUpDate: newForm.meetingDate, frequency: '' }] })} style={{ background: 'none', border: 'none', color: '#34d399', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>+ Add Task Row</button>
                 </div>
                 {newForm.taskItems.map((item, idx) => (
-                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '20px 1fr 120px 95px', gap: '6px', alignItems: 'center' }}>
+                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) 115px 88px', gap: '6px', alignItems: 'center' }}>
                     <span style={{ fontSize: '11px', color: '#94a3b8' }}>{idx + 1}.</span>
                     <input value={item.title} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].title = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} placeholder="Task description..." style={inputStyle} />
                     <input type="date" value={item.followUpDate} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].followUpDate = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} style={inputStyle} />
