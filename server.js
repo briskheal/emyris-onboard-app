@@ -302,6 +302,8 @@ app.get('/api/debug-data', async (req, res) => {
     } catch (e) { res.json({ error: e.message }); }
 });
 app.use('/api/xl', xlRouter);
+const workspaceRouter = require('./routes/workspace');
+app.use('/api/workspace', workspaceRouter);
 app.all('/api/company-profile', (req, res, next) => { req.url = '/company-profile'; adminRouter(req, res, next); });
 
 // Public asset router alias to ensure /api/public/asset/:assetId resolves without 404
@@ -528,7 +530,7 @@ app.use((req, res) => {
         }
         // SPA fallback for /xl module (React Router)
         res.sendFile(path.join(__dirname, 'xl-frontend', 'dist', 'index.html'));
-    } else if (req.url.startsWith('/admin')) {
+    } else if (req.url.startsWith('/admin') || req.url.startsWith('/workspace')) {
         const urlWithoutQuery = req.url.split('?')[0];
         if (urlWithoutQuery.includes('.') && !urlWithoutQuery.endsWith('.html')) {
             return res.status(404).send('Not Found');

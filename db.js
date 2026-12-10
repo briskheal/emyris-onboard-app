@@ -42,7 +42,7 @@ const {
     XlLeave, XlLeaveType, XlAssignedLeave, XlLeaveTemplate,
     XlExpense,
     XlBacklogRequest, XlProductCategory, XlProductType, XlProduct, XlProductSupplier, XlInventory, XlTravelAllowance, XlOutStationAllowance, XlNotification, XlPerformanceAnalysis, XlSample, XlGift, XlPrimarySales, XlPrimarySalesItem, XlSecondarySales, XlSecondarySalesItem, XlGeoFencing, XlGlobalSettings, XlHoliday, XlTarget,
-    XlCallPlan, XlAnnouncement
+    XlCallPlan, XlAnnouncement, XlWorkspaceTask
 } = initXlModels(sequelize);
 
 const {
@@ -782,7 +782,7 @@ module.exports = {
     XlBacklogRequest,
     XlCallPlan, XlProductCategory, XlProductType, XlProduct, XlProductSupplier, XlInventory, XlTravelAllowance, XlOutStationAllowance, XlNotification, XlPerformanceAnalysis, XlSample, XlGift, XlPrimarySales, XlPrimarySalesItem, XlSecondarySales, XlSecondarySalesItem, XlGeoFencing, XlGlobalSettings, XlHoliday, XlTarget,
     generateId, 
-    XlAnnouncement 
+    XlAnnouncement, XlWorkspaceTask
 };
 
 

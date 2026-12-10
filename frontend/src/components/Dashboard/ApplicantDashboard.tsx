@@ -4,6 +4,7 @@ import ApplicantScoreboard from '../Exam/ApplicantScoreboard';
 import ApplicantExam from '../Exam/ApplicantExam';
 import LetterViewer from './LetterViewer';
 import DoctorDetailingStudio from './DoctorDetailingStudio';
+import EmployeeWorkspaceTasks from './EmployeeWorkspaceTasks';
 import { LogOut } from 'lucide-react';
 
 interface ApplicantDashboardProps {
@@ -49,6 +50,8 @@ const ApplicantDashboard: React.FC<ApplicantDashboardProps> = ({ applicant, onLo
         <div style={{ display: 'grid', gap: '2rem' }}>
           
           <Timeline app={app} />
+
+          <EmployeeWorkspaceTasks applicant={app} />
 
           <div className="dash-card">
             <h3>Document Verification Status</h3>

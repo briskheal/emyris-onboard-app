@@ -1,0 +1,1112 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import axios from 'axios';
+import {
+  Video, Calendar, Clock, Users, Plus, ExternalLink, Copy, Check,
+  Send, MessageSquarePlus, Trash2, Edit3,
+  RefreshCw, Search, RotateCcw, X, Table2, LayoutList, Mic, MicOff,
+  Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail
+} from 'lucide-react';
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+function toYYYYMMDD(y: number, m: number, d: number) {
+  return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function getTaskBadge(status: string) {
+  switch (status) {
+    case 'closed':
+      return { label: 'Complete & Closed', cls: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60', dot: 'bg-emerald-400' };
+    case 'postponed':
+      return { label: 'Postponed', cls: 'bg-orange-950/70 text-orange-300 border-orange-700/60', dot: 'bg-orange-400' };
+    case 'continuing':
+      return { label: 'Continuing', cls: 'bg-amber-950/70 text-amber-300 border-amber-700/60', dot: 'bg-amber-400' };
+    default:
+      return { label: 'Scheduled', cls: 'bg-sky-950/70 text-sky-300 border-sky-700/60', dot: 'bg-sky-400' };
+  }
+}
+
+export default function Workspace() {
+  const now = new Date();
+  const todayStr = toYYYYMMDD(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const [activeView, setActiveView] = useState<'calendar' | 'sheet' | 'meetings'>('calendar');
+  const [meetings, setMeetings] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'follow_up' | 'closed'>('all');
+  const [regionFilter, setRegionFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Calendar state
+  const [calYear, setCalYear] = useState(now.getFullYear());
+  const [calMonth, setCalMonth] = useState(now.getMonth());
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+
+  // Saved default Google Meet link
+  const [defaultMeetLink, setDefaultMeetLink] = useState('https://meet.google.com/gzo-dhjh-okf');
+  const [savingDefaultLink, setSavingDefaultLink] = useState(false);
+  const [savedLinkNotice, setSavedLinkNotice] = useState(false);
+
+  // Create Modal
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [savingNew, setSavingNew] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
+  const [newForm, setNewForm] = useState({
+    title: '',
+    meetingType: 'individual' as 'individual' | 'team',
+    meetingMode: 'Google Meet' as 'Google Meet' | 'Concall' | 'Only Mail',
+    assignedTo: '',
+    assignedToEmail: '',
+    assignedToUserId: '',
+    meetingWith: 'Admin / Manager',
+    meetingWithEmail: '',
+    meetingDate: todayStr,
+    meetingTime: '10:00',
+    meetLink: 'https://meet.google.com/gzo-dhjh-okf',
+    agenda: '',
+    markedTo: ['Admin'],
+    sendInvite: true,
+    taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
+  });
+
+  // Reschedule / Forward Modal
+  const [rescheduleTarget, setRescheduleTarget] = useState<any>(null);
+  const [rescheduleForm, setRescheduleForm] = useState({
+    meetingDate: '', meetingTime: '', meetLink: '', assignedToEmail: '',
+    meetingWithEmail: '', extraEmails: '', sendInvite: true,
+  });
+  const [savingReschedule, setSavingReschedule] = useState(false);
+
+  // Task Update Modal
+  const [taskUpdateTarget, setTaskUpdateTarget] = useState<{ meeting: any; task: any } | null>(null);
+  const [taskUpdateForm, setTaskUpdateForm] = useState({
+    status: 'continuing', followUpDate: '', frequency: '', nextDate: '',
+    discussion: '', markedTo: ['Manager', 'Admin'], author: 'Admin', sendEmail: false, notifyEmails: '',
+  });
+  const [savingTaskUpdate, setSavingTaskUpdate] = useState(false);
+
+  // Discussion Update Modal
+  const [updateTarget, setUpdateTarget] = useState<any>(null);
+  const [updateForm, setUpdateForm] = useState({
+    author: 'Admin', discussion: '', markedTo: ['Manager', 'Admin'], outcome: 'continue',
+    nextTask: '', nextDate: todayStr, notifyEmails: '', sendEmail: false,
+  });
+  const [savingUpdate, setSavingUpdate] = useState(false);
+
+  // Notes & Action Items Modal
+  const [notesTarget, setNotesTarget] = useState<any>(null);
+  const [notesRaw, setNotesRaw] = useState('');
+  const [notesSummary, setNotesSummary] = useState('');
+  const [notesActionItems, setNotesActionItems] = useState<any[]>([]);
+  const [extractingNotes, setExtractingNotes] = useState(false);
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [notesSendEmail, setNotesSendEmail] = useState(false);
+  const [notesError, setNotesError] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
+
+  const loadWorkspace = async () => {
+    setLoading(true);
+    try {
+      const [tasksRes, usersRes] = await Promise.allSettled([
+        axios.get('/api/xl/workspace/tasks'),
+        axios.get('/api/admin/users?activeOnly=true', {
+          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        }).catch(() => axios.get('/api/xl/admin/users')),
+      ]);
+
+      if (tasksRes.status === 'fulfilled' && tasksRes.value.data?.success) {
+        setMeetings(tasksRes.value.data.meetings || []);
+        if (tasksRes.value.data.defaultMeetLink) {
+          setDefaultMeetLink(tasksRes.value.data.defaultMeetLink);
+          setNewForm((prev) => ({ ...prev, meetLink: tasksRes.value.data.defaultMeetLink }));
+        }
+      }
+      if (usersRes.status === 'fulfilled') {
+        const raw = usersRes.value.data;
+        const list = Array.isArray(raw) ? raw : (raw?.users || raw?.data || []);
+        setUsers(list.filter((u: any) => {
+          const st = String(u?.status || '').toLowerCase();
+          return st !== 'deactivated' && st !== 'inactive' && st !== 'blocked' && !u?.isLocked;
+        }));
+      }
+    } catch (err) {
+      console.error('Workspace load error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadWorkspace();
+  }, []);
+
+  const stats = useMemo(() => ({
+    total: meetings.length,
+    scheduled: meetings.filter((m) => m.status === 'scheduled').length,
+    followUp: meetings.filter((m) => m.status === 'follow_up').length,
+    closed: meetings.filter((m) => m.status === 'closed').length,
+  }), [meetings]);
+
+  const regions = useMemo(() => {
+    const set = new Set<string>();
+    meetings.forEach((m) => { if (m.region) set.add(m.region); });
+    return Array.from(set);
+  }, [meetings]);
+
+  const filteredMeetings = useMemo(() => {
+    return meetings.filter((m) => {
+      if (statusFilter !== 'all' && m.status !== statusFilter) return false;
+      if (regionFilter !== 'all' && (m.region || '') !== regionFilter) return false;
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        String(m.title || '').toLowerCase().includes(q) ||
+        String(m.assignedTo || '').toLowerCase().includes(q) ||
+        String(m.meetingWith || '').toLowerCase().includes(q) ||
+        String(m.region || '').toLowerCase().includes(q) ||
+        String(m.createdByName || '').toLowerCase().includes(q) ||
+        (m.taskItems || []).some((t: any) => String(t.title || '').toLowerCase().includes(q))
+      );
+    });
+  }, [meetings, statusFilter, regionFilter, searchQuery]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) =>
+      String(u.name || u.fullName || '').toLowerCase().includes(q) ||
+      String(u.email || '').toLowerCase().includes(q) ||
+      String(u.employeeId || '').toLowerCase().includes(q)
+    );
+  }, [users, userSearch]);
+
+  const toggleUserSelection = (u: any) => {
+    const uid = u.employeeId || u.uid || u._id;
+    const nextIds = selectedUserIds.includes(uid)
+      ? selectedUserIds.filter((id) => id !== uid)
+      : [...selectedUserIds, uid];
+    setSelectedUserIds(nextIds);
+
+    const chosen = users.filter((x) => nextIds.includes(x.employeeId || x.uid || x._id));
+    const names = chosen.map((x) => x.name || x.fullName).filter(Boolean).join(', ');
+    const emails = chosen.map((x) => x.email).filter((e) => e && String(e).includes('@')).join(', ');
+    setNewForm((prev) => ({
+      ...prev,
+      assignedTo: names,
+      assignedToEmail: emails,
+      assignedToUserId: nextIds[0] || '',
+    }));
+  };
+
+  const handleSaveDefaultMeetLink = async () => {
+    try {
+      setSavingDefaultLink(true);
+      const res = await axios.put('/api/xl/workspace/settings', { defaultMeetLink: newForm.meetLink.trim() });
+      if (res.data?.defaultMeetLink) {
+        setDefaultMeetLink(res.data.defaultMeetLink);
+        setSavedLinkNotice(true);
+        setTimeout(() => setSavedLinkNotice(false), 2500);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to save default Meet link');
+    } finally {
+      setSavingDefaultLink(false);
+    }
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateError('');
+    if (!newForm.title.trim() || !newForm.assignedTo.trim() || !newForm.meetingWith.trim() || !newForm.meetingDate || !newForm.meetingTime) {
+      setCreateError('Please fill Meeting / Assignment Title, Assigned To, Meeting With, Date, and Time.');
+      return;
+    }
+    try {
+      setSavingNew(true);
+      const res = await axios.post('/api/xl/workspace/tasks', newForm);
+      if (res.data?.meeting) {
+        setMeetings((prev) => [res.data.meeting, ...prev]);
+      }
+      setShowCreateModal(false);
+      setSelectedUserIds([]);
+      setNewForm({
+        title: '', meetingType: 'individual', meetingMode: 'Google Meet',
+        assignedTo: '', assignedToEmail: '', assignedToUserId: '',
+        meetingWith: 'Admin / Manager', meetingWithEmail: '',
+        meetingDate: todayStr, meetingTime: '10:00',
+        meetLink: defaultMeetLink, agenda: '', markedTo: ['Admin'], sendInvite: true,
+        taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
+      });
+    } catch (err: any) {
+      setCreateError(err?.response?.data?.message || err.message || 'Failed to save');
+    } finally {
+      setSavingNew(false);
+    }
+  };
+
+  const openTaskUpdateModal = (meeting: any, task: any) => {
+    setTaskUpdateTarget({ meeting, task });
+    setTaskUpdateForm({
+      status: task.status || 'continuing',
+      followUpDate: task.followUpDate || meeting.meetingDate || todayStr,
+      frequency: task.frequency || '',
+      nextDate: task.nextDate || '',
+      discussion: task.discussion || '',
+      markedTo: Array.isArray(task.markedTo) && task.markedTo.length > 0 ? task.markedTo : ['Manager', 'Admin'],
+      author: 'Admin',
+      sendEmail: false,
+      notifyEmails: '',
+    });
+  };
+
+  const handleTaskUpdateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!taskUpdateTarget) return;
+    try {
+      setSavingTaskUpdate(true);
+      const res = await axios.put(`/api/xl/workspace/tasks/${taskUpdateTarget.meeting.id}`, {
+        action: 'update_task_item',
+        taskId: taskUpdateTarget.task.id,
+        ...taskUpdateForm,
+      });
+      if (res.data?.meeting) {
+        setMeetings((prev) => prev.map((m) => (m.id === taskUpdateTarget.meeting.id ? res.data.meeting : m)));
+      }
+      setTaskUpdateTarget(null);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to update task');
+    } finally {
+      setSavingTaskUpdate(false);
+    }
+  };
+
+  const handleDeleteTaskItem = async (meetingId: string, taskId: string) => {
+    if (!window.confirm('Delete this task item?')) return;
+    try {
+      const res = await axios.put(`/api/xl/workspace/tasks/${meetingId}`, {
+        action: 'delete_task_item', taskId,
+      });
+      if (res.data?.meeting) {
+        setMeetings((prev) => prev.map((m) => (m.id === meetingId ? res.data.meeting : m)));
+      }
+    } catch {}
+  };
+
+  const openReschedule = (meeting: any) => {
+    setRescheduleTarget(meeting);
+    setRescheduleForm({
+      meetingDate: meeting.meetingDate,
+      meetingTime: meeting.meetingTime,
+      meetLink: meeting.meetLink || defaultMeetLink || '',
+      assignedToEmail: meeting.assignedToEmail || '',
+      meetingWithEmail: meeting.meetingWithEmail || '',
+      extraEmails: '',
+      sendInvite: true,
+    });
+  };
+
+  const handleRescheduleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleTarget) return;
+    try {
+      setSavingReschedule(true);
+      const res = await axios.put(`/api/xl/workspace/tasks/${rescheduleTarget.id}`, {
+        action: 'reschedule', ...rescheduleForm,
+      });
+      if (res.data?.meeting) {
+        setMeetings((prev) => prev.map((m) => (m.id === rescheduleTarget.id ? res.data.meeting : m)));
+      }
+      setRescheduleTarget(null);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to reschedule');
+    } finally {
+      setSavingReschedule(false);
+    }
+  };
+
+  const handleDiscussionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!updateTarget) return;
+    try {
+      setSavingUpdate(true);
+      const res = await axios.put(`/api/xl/workspace/tasks/${updateTarget.id}`, updateForm);
+      if (res.data?.meeting) {
+        setMeetings((prev) => prev.map((m) => (m.id === updateTarget.id ? res.data.meeting : m)));
+      }
+      setUpdateTarget(null);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to save update');
+    } finally {
+      setSavingUpdate(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this workspace meeting & all its tasks?')) return;
+    try {
+      await axios.delete(`/api/xl/workspace/tasks/${id}`);
+      setMeetings((prev) => prev.filter((m) => m.id !== id));
+    } catch {}
+  };
+
+  const handleReopen = async (meeting: any) => {
+    try {
+      const res = await axios.put(`/api/xl/workspace/tasks/${meeting.id}`, { action: 'reopen' });
+      if (res.data?.meeting) {
+        setMeetings((prev) => prev.map((m) => (m.id === meeting.id ? res.data.meeting : m)));
+      }
+    } catch {}
+  };
+
+  // Voice & Notes Modal
+  const stopVoiceCapture = () => {
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+  };
+
+  const openNotesModal = (meeting: any) => {
+    stopVoiceCapture();
+    setNotesTarget(meeting);
+    setNotesRaw('');
+    setNotesSummary('');
+    setNotesActionItems([]);
+    setNotesSendEmail(false);
+    setNotesError('');
+  };
+
+  const toggleVoiceCapture = () => {
+    if (isListening) { stopVoiceCapture(); return; }
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      setNotesError('Live voice dictation requires Chrome or Edge. You can type or paste notes below.');
+      return;
+    }
+    setNotesError('');
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = 'en-IN';
+    rec.onresult = (event: any) => {
+      let chunk = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) chunk += event.results[i][0].transcript + ' ';
+      }
+      if (chunk.trim()) {
+        setNotesRaw((prev) => (prev ? `${prev.trim()}\n${chunk.trim()}` : chunk.trim()));
+      }
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+    recognitionRef.current = rec;
+    rec.start();
+    setIsListening(true);
+  };
+
+  const handleExtractNotes = async () => {
+    if (!notesTarget) return;
+    setNotesError('');
+    if (!notesRaw.trim()) { setNotesError('Please dictate or paste notes first.'); return; }
+    try {
+      setExtractingNotes(true);
+      const res = await axios.post(`/api/xl/workspace/tasks/${notesTarget.id}/notes`, { mode: 'extract', rawNotes: notesRaw });
+      setNotesSummary(res.data.summary || '');
+      setNotesActionItems(res.data.actionItems || []);
+    } catch (err: any) {
+      setNotesError(err?.response?.data?.message || 'Extraction failed');
+    } finally {
+      setExtractingNotes(false);
+    }
+  };
+
+  const handleSaveNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notesTarget) return;
+    setNotesError('');
+    try {
+      setSavingNotes(true);
+      stopVoiceCapture();
+      const res = await axios.post(`/api/xl/workspace/tasks/${notesTarget.id}/notes`, {
+        mode: 'save', rawNotes: notesRaw, summary: notesSummary, actionItems: notesActionItems, sendEmail: notesSendEmail,
+      });
+      if (res.data?.meeting) {
+        setMeetings((prev) => prev.map((m) => (m.id === notesTarget.id ? res.data.meeting : m)));
+      }
+      setNotesTarget(null);
+    } catch (err: any) {
+      setNotesError(err?.response?.data?.message || 'Failed to save notes');
+    } finally {
+      setSavingNotes(false);
+    }
+  };
+
+  const handleCopyInvite = (m: any) => {
+    const text = [
+      `Emyris Biolifesciences — ${m.title}`,
+      `Assigned To: ${m.assignedTo}`,
+      `Date & Time: ${m.meetingDate} at ${m.meetingTime}`,
+      m.meetLink ? `Google Meet: ${m.meetLink}` : '',
+      ...(m.taskItems || []).map((t: any, i: number) => `${i + 1}. ${t.title}`),
+    ].filter(Boolean).join('\n');
+    navigator.clipboard.writeText(text);
+    setCopiedId(m.id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  // Calendar grid
+  const firstDay = new Date(calYear, calMonth, 1).getDay();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const calCells: (string | null)[] = [
+    ...Array.from({ length: firstDay }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => toYYYYMMDD(calYear, calMonth, i + 1)),
+  ];
+
+  const itemsByDate = useMemo(() => {
+    const map: Record<string, any[]> = {};
+    filteredMeetings.forEach((m) => {
+      if (m.meetingDate) {
+        if (!map[m.meetingDate]) map[m.meetingDate] = [];
+        map[m.meetingDate].push({ type: 'meeting', meeting: m });
+      }
+      (m.taskItems || []).forEach((t: any) => {
+        const dt = t.nextDate || t.followUpDate;
+        if (dt) {
+          if (!map[dt]) map[dt] = [];
+          map[dt].push({ type: 'task', meeting: m, task: t });
+        }
+      });
+    });
+    return map;
+  }, [filteredMeetings]);
+
+  const dayEntries = itemsByDate[selectedDate] || [];
+
+  return (
+    <div className="min-h-screen bg-[#0f172a] text-slate-200 p-3 sm:p-5 space-y-4 rounded-xl">
+      {/* Header Card */}
+      <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+            <Video size={20} className="text-amber-400" /> Workspace — Meetings &amp; Task Assignment
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Schedule Google Meet / Concall / Mail reminders, assign tasks to employees, capture meeting notes, and track completion.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => setActiveView('calendar')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer ${activeView === 'calendar' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
+            <Calendar size={13} /> Calendar Flow
+          </button>
+          <button onClick={() => setActiveView('sheet')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer ${activeView === 'sheet' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
+            <Table2 size={13} /> Task Flow Sheet
+          </button>
+          <button onClick={() => setActiveView('meetings')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer ${activeView === 'meetings' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
+            <LayoutList size={13} /> Meeting Cards ({meetings.length})
+          </button>
+          <button
+            onClick={() => { setCreateError(''); setShowCreateModal(true); }}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus size={14} /> Schedule / Assign
+          </button>
+        </div>
+      </div>
+
+      {/* Summary Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-3">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Total Assignments</p>
+          <p className="text-xl font-bold text-white mt-0.5">{stats.total}</p>
+        </div>
+        <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-3">
+          <p className="text-[10px] font-bold uppercase text-sky-400">Scheduled</p>
+          <p className="text-xl font-bold text-sky-300 mt-0.5">{stats.scheduled}</p>
+        </div>
+        <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-3">
+          <p className="text-[10px] font-bold uppercase text-amber-400">Continuing / Follow-Up</p>
+          <p className="text-xl font-bold text-amber-300 mt-0.5">{stats.followUp}</p>
+        </div>
+        <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-3">
+          <p className="text-[10px] font-bold uppercase text-emerald-400">Goal Achieved (Closed)</p>
+          <p className="text-xl font-bold text-emerald-300 mt-0.5">{stats.closed}</p>
+        </div>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-3 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-2.5">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { key: 'all', label: 'All' },
+            { key: 'scheduled', label: 'Scheduled' },
+            { key: 'follow_up', label: 'Continuing / Follow-Up' },
+            { key: 'closed', label: 'Goal Achieved (Closed)' },
+          ].map((f) => (
+            <button
+              key={f.key}
+              onClick={() => setStatusFilter(f.key as any)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${statusFilter === f.key ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          {regions.length > 0 && (
+            <select
+              value={regionFilter}
+              onChange={(e) => setRegionFilter(e.target.value)}
+              className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+            >
+              <option value="all">All Regions</option>
+              {regions.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+          )}
+          <div className="relative flex-1 md:w-64">
+            <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search employee, task, topic..."
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white"
+            />
+          </div>
+          <button onClick={loadWorkspace} className="bg-slate-900 border border-slate-700 p-2 rounded-lg text-slate-300 hover:text-white cursor-pointer">
+            <RefreshCw size={13} />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      {loading ? (
+        <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-10 text-center text-slate-400 text-sm">Loading workspace...</div>
+      ) : activeView === 'calendar' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-8 bg-[#1e293b] border border-slate-800 rounded-xl p-4 space-y-3">
+            <div className="flex justify-between items-center">
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <Calendar size={16} className="text-amber-400" /> {MONTH_NAMES[calMonth]} {calYear}
+              </h2>
+              <div className="flex items-center gap-1.5">
+                <button onClick={() => { if (calMonth === 0) { setCalMonth(11); setCalYear((y) => y - 1); } else setCalMonth((m) => m - 1); }} className="p-1.5 bg-slate-900 border border-slate-700 rounded cursor-pointer"><ChevronLeft size={14} /></button>
+                <button onClick={() => { setCalYear(now.getFullYear()); setCalMonth(now.getMonth()); setSelectedDate(todayStr); }} className="px-2.5 py-1 bg-slate-900 border border-slate-700 rounded text-xs font-semibold text-amber-300 cursor-pointer">Today</button>
+                <button onClick={() => { if (calMonth === 11) { setCalMonth(0); setCalYear((y) => y + 1); } else setCalMonth((m) => m + 1); }} className="p-1.5 bg-slate-900 border border-slate-700 rounded cursor-pointer"><ChevronRight size={14} /></button>
+              </div>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 uppercase">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d} className="py-1">{d}</div>)}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {calCells.map((dt, idx) => {
+                if (!dt) return <div key={`empty-${idx}`} className="h-16 sm:h-20 bg-slate-950/30 rounded-lg" />;
+                const entries = itemsByDate[dt] || [];
+                const isSel = dt === selectedDate;
+                return (
+                  <button
+                    key={dt}
+                    onClick={() => setSelectedDate(dt)}
+                    className={`h-16 sm:h-20 p-1.5 rounded-lg border text-left flex flex-col justify-between cursor-pointer ${isSel ? 'bg-slate-800 border-amber-400' : 'bg-slate-900/60 border-slate-800 hover:border-slate-600'}`}
+                  >
+                    <span className={`text-xs font-bold ${dt === todayStr ? 'text-emerald-400' : 'text-slate-300'}`}>{parseInt(dt.split('-')[2], 10)}</span>
+                    {entries.length > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 truncate w-full">
+                        {entries.length} item(s)
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-4 bg-[#1e293b] border border-slate-800 rounded-xl p-4 space-y-3">
+            <div>
+              <span className="text-[10px] font-bold uppercase text-amber-400">Day Flow Screen</span>
+              <h3 className="text-sm font-bold text-white">{selectedDate}</h3>
+              <p className="text-xs text-slate-400">{dayEntries.length} scheduled meeting(s) / task follow-up(s)</p>
+            </div>
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {dayEntries.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">No meetings or tasks scheduled for this date.</p>
+              ) : dayEntries.map((entry, idx) => {
+                const m = entry.meeting;
+                const t = entry.task;
+                return (
+                  <div key={idx} className="bg-slate-900/70 border border-slate-800 rounded-lg p-3 space-y-1.5">
+                    <div className="flex justify-between items-start gap-2">
+                      <span className="text-xs font-bold text-white">{t ? t.title : m.title}</span>
+                      <span className="text-[10px] text-amber-300">{m.meetingTime}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400">Assigned: {m.assignedTo}</p>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {t ? (
+                        <button onClick={() => openTaskUpdateModal(m, t)} className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-0.5 rounded cursor-pointer">Update Task</button>
+                      ) : (
+                        <button onClick={() => setUpdateTarget(m)} className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-0.5 rounded cursor-pointer">Update Discussion</button>
+                      )}
+                      {m.meetLink && (
+                        <a href={m.meetLink} target="_blank" rel="noreferrer" className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded">Join Meet</a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : activeView === 'sheet' ? (
+        <div className="bg-[#1e293b] border border-slate-800 rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-900/90 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="p-3">#</th>
+                  <th className="p-3">Assignment / Employee</th>
+                  <th className="p-3">Task Description</th>
+                  <th className="p-3">Follow Up Dt</th>
+                  <th className="p-3">Freq</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Next Dt</th>
+                  <th className="p-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {filteredMeetings.flatMap((m) =>
+                  (m.taskItems || []).map((t: any, idx: number) => {
+                    const badge = getTaskBadge(t.status);
+                    return (
+                      <tr key={t.id} className="hover:bg-slate-900/40">
+                        <td className="p-3 font-mono text-slate-400">{idx + 1}</td>
+                        <td className="p-3">
+                          <div className="font-bold text-white">{m.title}</div>
+                          <div className="text-[11px] text-slate-400">{m.assignedTo}</div>
+                        </td>
+                        <td className="p-3 text-slate-200">{t.title}</td>
+                        <td className="p-3 text-slate-300">{t.followUpDate}</td>
+                        <td className="p-3 text-slate-400">{t.frequency || '-'}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
+                        </td>
+                        <td className="p-3 text-amber-300">{t.nextDate || '-'}</td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-1.5">
+                            <button onClick={() => openTaskUpdateModal(m, t)} className="bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer">Update</button>
+                            <button onClick={() => handleDeleteTaskItem(m.id, t.id)} className="text-red-400 hover:text-red-300 p-1 cursor-pointer"><Trash2 size={13} /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filteredMeetings.length === 0 ? (
+            <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-12 text-center text-slate-400 text-sm">
+              No Workspace meetings or tasks yet. Click <strong>Schedule / Assign</strong> to create one.
+            </div>
+          ) : filteredMeetings.map((m) => {
+            const isClosed = m.status === 'closed';
+            return (
+              <div key={m.id} className="bg-[#1e293b] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col lg:flex-row justify-between items-start gap-3 border-b border-slate-800 pb-3">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${isClosed ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/60' : m.status === 'follow_up' ? 'bg-amber-950/60 text-amber-300 border-amber-700/60' : 'bg-sky-950/60 text-sky-300 border-sky-700/60'}`}>
+                        {isClosed ? 'Goal Achieved (Closed)' : m.status === 'follow_up' ? 'Continuing / Follow-Up' : 'Scheduled'}
+                      </span>
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-900 text-slate-300 border border-slate-700">
+                        {m.meetingMode || 'Google Meet'}
+                      </span>
+                      {m.region && (
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
+                          {m.region}{m.createdByName ? ` • By ${m.createdByName}` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-base font-bold text-white">{m.title}</h3>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300">
+                      <span><strong className="text-slate-400">Assigned To:</strong> {m.assignedTo}</span>
+                      <span><strong className="text-slate-400">With:</strong> {m.meetingWith}</span>
+                      <span className="text-amber-300 font-semibold flex items-center gap-1"><Calendar size={12} /> {m.meetingDate}</span>
+                      <span className="text-amber-300 font-semibold flex items-center gap-1"><Clock size={12} /> {m.meetingTime}</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!isClosed ? (
+                      <button onClick={() => setUpdateTarget(m)} className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer">
+                        <MessageSquarePlus size={13} /> Update / Close
+                      </button>
+                    ) : (
+                      <button onClick={() => handleReopen(m)} className="bg-slate-800 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer">
+                        <RotateCcw size={13} /> Reopen
+                      </button>
+                    )}
+                    <button onClick={() => openNotesModal(m)} className="bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-300 border border-emerald-700/60 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer">
+                      <FileText size={13} /> Notes &amp; Actions
+                    </button>
+                    <button onClick={() => openReschedule(m)} className="bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer">
+                      <Edit3 size={13} /> Reschedule
+                    </button>
+                    <button onClick={() => handleCopyInvite(m)} className="bg-slate-900 border border-slate-700 text-slate-300 text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer">
+                      {copiedId === m.id ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                    </button>
+                    <button onClick={() => handleDelete(m.id)} className="bg-red-950/40 hover:bg-red-600 text-red-400 hover:text-white border border-red-900/40 p-1.5 rounded-lg cursor-pointer">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                {m.meetLink && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2 text-xs">
+                    <a href={m.meetLink} target="_blank" rel="noreferrer" className="text-emerald-400 font-mono truncate hover:underline">{m.meetLink}</a>
+                    <a href={m.meetLink} target="_blank" rel="noreferrer" className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1">
+                      <ExternalLink size={11} /> Join Meet
+                    </a>
+                  </div>
+                )}
+
+                {/* Numbered Task Items */}
+                <div className="space-y-1.5">
+                  {(m.taskItems || []).map((t: any, idx: number) => {
+                    const badge = getTaskBadge(t.status);
+                    return (
+                      <div key={t.id} className="bg-slate-900/40 border border-slate-800/80 rounded-lg px-3 py-2 flex flex-wrap justify-between items-center gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-slate-500">{idx + 1}.</span>
+                          <span className="text-white font-medium">{t.title}</span>
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                          <span>{t.frequency || t.followUpDate}</span>
+                          <button onClick={() => openTaskUpdateModal(m, t)} className="text-amber-300 hover:underline font-semibold cursor-pointer">Update</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {m.updatesLog?.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <h4 className="text-[10px] font-bold uppercase text-slate-400">Discussion &amp; Progression Log ({m.updatesLog.length})</h4>
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                      {m.updatesLog.map((log: any) => (
+                        <div key={log.id} className="bg-slate-900/40 border border-slate-800 rounded-lg p-2.5 text-xs">
+                          <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
+                            <span className="font-bold text-white">{log.author} ({log.actionType})</span>
+                            <span>{new Date(log.timestamp).toLocaleString('en-IN')}</span>
+                          </div>
+                          <p className="text-slate-300 whitespace-pre-line">{log.discussion}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* CREATE MODAL */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-2xl p-4 sm:p-6 space-y-4 shadow-2xl my-auto">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+              <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <Video size={18} className="text-amber-400" /> Schedule Meeting &amp; Assign Tasks
+              </h3>
+              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white cursor-pointer"><X size={20} /></button>
+            </div>
+
+            <form onSubmit={handleCreateSubmit} noValidate className="space-y-3.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="md:col-span-2 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Meeting / Assignment Title *</label>
+                  <input value={newForm.title} onChange={(e) => setNewForm({ ...newForm, title: e.target.value })} placeholder="e.g. Monthly Field Review & Collection Follow-up" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                </div>
+
+                {/* Mode selector preserving Google Meet, Concall, Only Mail */}
+                <div className="md:col-span-2 grid grid-cols-3 gap-2">
+                  {(['Google Meet', 'Concall', 'Only Mail'] as const).map((mode) => (
+                    <button key={mode} type="button" onClick={() => setNewForm({ ...newForm, meetingMode: mode })} className={`py-2 px-2 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${newForm.meetingMode === mode ? 'bg-emerald-600/20 border-emerald-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+                      {mode === 'Google Meet' ? <Video size={13} /> : mode === 'Concall' ? <PhoneCall size={13} /> : <Mail size={13} />} {mode}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Multi-select Users */}
+                <div className="md:col-span-2 relative space-y-1">
+                  <label className="text-[11px] font-bold text-amber-400 uppercase">Select Employee(s) / Team</label>
+                  <button type="button" onClick={() => setUserDropdownOpen(!userDropdownOpen)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-left text-slate-200 flex justify-between items-center cursor-pointer">
+                    <span>{selectedUserIds.length > 0 ? `${selectedUserIds.length} employee(s) selected` : 'Pick employees to auto-fill Name & Email...'}</span>
+                    <Users size={14} className="text-slate-400" />
+                  </button>
+                  {userDropdownOpen && (
+                    <div className="absolute z-30 w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg p-2 max-h-48 overflow-y-auto shadow-xl space-y-1">
+                      <input value={userSearch} onChange={(e) => setUserSearch(e.target.value)} placeholder="Search employee..." className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white mb-1" />
+                      {filteredUsers.map((u) => {
+                        const uid = u.employeeId || u.uid || u._id;
+                        const checked = selectedUserIds.includes(uid);
+                        return (
+                          <label key={uid} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-800 text-xs cursor-pointer">
+                            <input type="checkbox" checked={checked} onChange={() => toggleUserSelection(u)} />
+                            <span className="text-white font-medium">{u.name || u.fullName}</span>
+                            <span className="text-slate-400 text-[11px] truncate">{u.email}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Assigned To *</label>
+                  <input value={newForm.assignedTo} onChange={(e) => setNewForm({ ...newForm, assignedTo: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Assignee Email(s)</label>
+                  <input value={newForm.assignedToEmail} onChange={(e) => setNewForm({ ...newForm, assignedToEmail: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Meeting With *</label>
+                  <input value={newForm.meetingWith} onChange={(e) => setNewForm({ ...newForm, meetingWith: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Participant Email(s)</label>
+                  <input value={newForm.meetingWithEmail} onChange={(e) => setNewForm({ ...newForm, meetingWithEmail: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Assigned Date *</label>
+                  <input type="date" value={newForm.meetingDate} onChange={(e) => setNewForm({ ...newForm, meetingDate: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Meeting Time *</label>
+                  <input type="time" value={newForm.meetingTime} onChange={(e) => setNewForm({ ...newForm, meetingTime: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                </div>
+
+                {/* Tasks Assigned */}
+                <div className="md:col-span-2 space-y-2 bg-slate-900/50 border border-slate-800 p-3 rounded-lg">
+                  <div className="flex justify-between items-center">
+                    <label className="text-[11px] font-bold text-amber-400 uppercase">Tasks Assigned (1, 2, 3...)</label>
+                    <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: [...newForm.taskItems, { title: '', followUpDate: newForm.meetingDate, frequency: '' }] })} className="text-[11px] text-emerald-400 hover:underline font-semibold cursor-pointer">+ Add Task Row</button>
+                  </div>
+                  {newForm.taskItems.map((item, idx) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <span className="sm:col-span-1 text-xs font-mono text-slate-400">{idx + 1}.</span>
+                      <input value={item.title} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].title = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} placeholder="Task description..." className="sm:col-span-5 bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white" />
+                      <input type="date" value={item.followUpDate} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].followUpDate = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} className="sm:col-span-3 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-white" />
+                      <input value={item.frequency} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].frequency = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} placeholder="or Weekly" className="sm:col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-white" />
+                      {newForm.taskItems.length > 1 && (
+                        <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: newForm.taskItems.filter((_, i) => i !== idx) })} className="sm:col-span-1 text-red-400 cursor-pointer flex justify-center"><Trash2 size={13} /></button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {newForm.meetingMode === 'Google Meet' && (
+                  <div className="md:col-span-2 space-y-2 bg-slate-900/50 border border-slate-800 p-3 rounded-lg">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <label className="text-[11px] font-bold text-slate-300 uppercase">Google Meet Link (Saved Default)</label>
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={handleSaveDefaultMeetLink} disabled={savingDefaultLink} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded cursor-pointer">
+                          {savingDefaultLink ? 'Saving...' : savedLinkNotice ? '✓ Saved' : 'Save as Default'}
+                        </button>
+                        <a href="https://meet.google.com/new" target="_blank" rel="noreferrer" className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1">
+                          <Video size={12} /> Create Instant Meet
+                        </a>
+                      </div>
+                    </div>
+                    <input value={newForm.meetLink} onChange={(e) => setNewForm({ ...newForm, meetLink: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-emerald-300 font-mono" />
+                  </div>
+                )}
+
+                <div className="md:col-span-2 flex items-center gap-2">
+                  <input id="xla-send-invite" type="checkbox" checked={newForm.sendInvite} onChange={(e) => setNewForm({ ...newForm, sendInvite: e.target.checked })} />
+                  <label htmlFor="xla-send-invite" className="text-xs text-slate-300 cursor-pointer">Forward Google Meet link &amp; assigned tasks via Email immediately</label>
+                </div>
+              </div>
+
+              {createError && <div className="bg-red-950/60 border border-red-800 text-red-200 px-3 py-2 rounded-lg text-xs">{createError}</div>}
+
+              <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
+                <button type="button" onClick={() => setShowCreateModal(false)} className="px-4 py-2 text-xs text-slate-400 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={savingNew} className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded-lg text-xs font-bold uppercase cursor-pointer">
+                  {savingNew ? 'Saving...' : 'Save Meeting & Tasks'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* TASK UPDATE MODAL */}
+      {taskUpdateTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-xl p-4 sm:p-6 space-y-4 shadow-2xl my-auto">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-amber-400">Task Flow Update</span>
+                <h3 className="text-base font-bold text-white">{taskUpdateTarget.task.title}</h3>
+              </div>
+              <button onClick={() => setTaskUpdateTarget(null)} className="text-slate-400 hover:text-white cursor-pointer"><X size={18} /></button>
+            </div>
+            <form onSubmit={handleTaskUpdateSubmit} className="space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { key: 'scheduled', label: 'Scheduled' },
+                  { key: 'continuing', label: 'Continuing' },
+                  { key: 'postponed', label: 'Postponed' },
+                  { key: 'closed', label: 'Complete & Closed' },
+                ].map((opt) => (
+                  <button key={opt.key} type="button" onClick={() => setTaskUpdateForm({ ...taskUpdateForm, status: opt.key })} className={`py-2 px-2 rounded-lg border text-[11px] font-bold cursor-pointer ${taskUpdateForm.status === opt.key ? 'bg-emerald-600/20 border-emerald-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>{opt.label}</button>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div><label className="text-[10px] font-bold text-slate-400 uppercase">Follow Up Dt</label><input type="date" value={taskUpdateForm.followUpDate} onChange={(e) => setTaskUpdateForm({ ...taskUpdateForm, followUpDate: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white mt-1" /></div>
+                <div><label className="text-[10px] font-bold text-slate-400 uppercase">Freq</label><input value={taskUpdateForm.frequency} onChange={(e) => setTaskUpdateForm({ ...taskUpdateForm, frequency: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white mt-1" /></div>
+                <div><label className="text-[10px] font-bold text-amber-400 uppercase">Next Dt</label><input type="date" value={taskUpdateForm.nextDate} onChange={(e) => setTaskUpdateForm({ ...taskUpdateForm, nextDate: e.target.value })} className="w-full bg-slate-900 border border-amber-700/60 rounded px-2 py-1.5 text-xs text-white mt-1" /></div>
+              </div>
+              <textarea rows={3} value={taskUpdateForm.discussion} onChange={(e) => setTaskUpdateForm({ ...taskUpdateForm, discussion: e.target.value })} placeholder="Discussion / Accomplishment Note..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              <div className="flex items-center gap-2">
+                <input id="xla-task-email" type="checkbox" checked={taskUpdateForm.sendEmail} onChange={(e) => setTaskUpdateForm({ ...taskUpdateForm, sendEmail: e.target.checked })} />
+                <label htmlFor="xla-task-email" className="text-xs text-slate-300 cursor-pointer">Email update to participants</label>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setTaskUpdateTarget(null)} className="px-4 py-2 text-xs text-slate-400 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={savingTaskUpdate} className="bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-bold uppercase cursor-pointer">{savingTaskUpdate ? 'Saving...' : 'Save Task Update'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DISCUSSION UPDATE MODAL */}
+      {updateTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-xl p-4 sm:p-6 space-y-4 shadow-2xl my-auto">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
+              <h3 className="text-base font-bold text-white">Update Discussion — {updateTarget.title}</h3>
+              <button onClick={() => setUpdateTarget(null)} className="text-slate-400 hover:text-white cursor-pointer"><X size={18} /></button>
+            </div>
+            <form onSubmit={handleDiscussionSubmit} className="space-y-3">
+              <textarea required rows={3} value={updateForm.discussion} onChange={(e) => setUpdateForm({ ...updateForm, discussion: e.target.value })} placeholder="Discussion summary..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setUpdateForm({ ...updateForm, outcome: 'continue' })} className={`py-2 rounded-lg border text-xs font-bold cursor-pointer ${updateForm.outcome === 'continue' ? 'bg-amber-950/50 border-amber-500 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>Assign Follow-Up Task</button>
+                <button type="button" onClick={() => setUpdateForm({ ...updateForm, outcome: 'close' })} className={`py-2 rounded-lg border text-xs font-bold cursor-pointer ${updateForm.outcome === 'close' ? 'bg-emerald-950/60 border-emerald-500 text-emerald-300' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>Goal Achieved — Close</button>
+              </div>
+              {updateForm.outcome === 'continue' && (
+                <div className="grid grid-cols-3 gap-2">
+                  <input value={updateForm.nextTask} onChange={(e) => setUpdateForm({ ...updateForm, nextTask: e.target.value })} placeholder="Next Follow-Up Task (optional)" className="col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                  <input type="date" value={updateForm.nextDate} onChange={(e) => setUpdateForm({ ...updateForm, nextDate: e.target.value })} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white" />
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setUpdateTarget(null)} className="px-4 py-2 text-xs text-slate-400 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={savingUpdate} className="bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-bold uppercase cursor-pointer">{savingUpdate ? 'Saving...' : 'Save Update'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RESCHEDULE MODAL */}
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-lg p-4 sm:p-6 space-y-4 shadow-2xl my-auto">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
+              <h3 className="text-base font-bold text-white">Reschedule &amp; Forward</h3>
+              <button onClick={() => setRescheduleTarget(null)} className="text-slate-400 hover:text-white cursor-pointer"><X size={18} /></button>
+            </div>
+            <form onSubmit={handleRescheduleSubmit} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="text-[11px] font-bold text-slate-400 uppercase">New Date</label><input type="date" required value={rescheduleForm.meetingDate} onChange={(e) => setRescheduleForm({ ...rescheduleForm, meetingDate: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mt-1" /></div>
+                <div><label className="text-[11px] font-bold text-slate-400 uppercase">New Time</label><input type="time" required value={rescheduleForm.meetingTime} onChange={(e) => setRescheduleForm({ ...rescheduleForm, meetingTime: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mt-1" /></div>
+              </div>
+              <div><label className="text-[11px] font-bold text-slate-400 uppercase">Google Meet Link</label><input value={rescheduleForm.meetLink} onChange={(e) => setRescheduleForm({ ...rescheduleForm, meetLink: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-emerald-300 font-mono mt-1" /></div>
+              <div><label className="text-[11px] font-bold text-slate-400 uppercase">Extra Emails</label><input value={rescheduleForm.extraEmails} onChange={(e) => setRescheduleForm({ ...rescheduleForm, extraEmails: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mt-1" /></div>
+              <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
+                <button type="button" onClick={() => setRescheduleTarget(null)} className="px-3.5 py-2 text-xs text-slate-400 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={savingReschedule} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Send size={13} /> {savingReschedule ? 'Saving...' : 'Save & Forward'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* NOTES & ACTION ITEMS MODAL */}
+      {notesTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-2xl p-4 sm:p-5 space-y-3.5 shadow-2xl my-auto">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-emerald-400">Built-In Meeting Notes &amp; Action Extractor</span>
+                <h3 className="text-sm sm:text-base font-bold text-white">{notesTarget.title}</h3>
+              </div>
+              <button onClick={() => { stopVoiceCapture(); setNotesTarget(null); }} className="text-slate-400 hover:text-white cursor-pointer"><X size={18} /></button>
+            </div>
+            <form onSubmit={handleSaveNotes} className="space-y-3">
+              <div className="flex flex-wrap justify-between items-center gap-2">
+                <label className="text-[11px] font-bold text-slate-300 uppercase">Dictate or Paste Notes / Transcript</label>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={toggleVoiceCapture} className={`text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1 cursor-pointer ${isListening ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-800 text-emerald-300 border border-slate-600'}`}>
+                    {isListening ? <><MicOff size={12} /> Stop Mic</> : <><Mic size={12} /> Start Live Mic</>}
+                  </button>
+                  <button type="button" onClick={handleExtractNotes} disabled={extractingNotes} className="bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1 cursor-pointer">
+                    <Sparkles size={12} /> {extractingNotes ? 'Extracting...' : 'Extract Summary & Tasks'}
+                  </button>
+                </div>
+              </div>
+              <textarea rows={4} value={notesRaw} onChange={(e) => setNotesRaw(e.target.value)} placeholder="Click 'Start Live Mic' or paste notes/action items..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              {(notesSummary || notesActionItems.length > 0) && (
+                <div className="space-y-2 bg-slate-900/60 border border-slate-800 rounded-lg p-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase">Summary</label>
+                    <textarea rows={2} value={notesSummary} onChange={(e) => setNotesSummary(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 mt-1" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center">
+                      <label className="text-[10px] font-bold text-amber-400 uppercase">Extracted Action Items</label>
+                      <button type="button" onClick={() => setNotesActionItems([...notesActionItems, { selected: true, title: '', followUpDate: notesTarget.meetingDate || todayStr, frequency: '' }])} className="text-[11px] text-emerald-400 hover:underline font-semibold cursor-pointer">+ Add Row</button>
+                    </div>
+                    {notesActionItems.map((item, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                        <input type="checkbox" checked={item.selected !== false} onChange={(e) => { const u = [...notesActionItems]; u[idx].selected = e.target.checked; setNotesActionItems(u); }} className="col-span-1" />
+                        <input value={item.title} onChange={(e) => { const u = [...notesActionItems]; u[idx].title = e.target.value; setNotesActionItems(u); }} className="col-span-6 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white" />
+                        <input type="date" value={item.followUpDate || ''} onChange={(e) => { const u = [...notesActionItems]; u[idx].followUpDate = e.target.value; setNotesActionItems(u); }} className="col-span-3 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-white" />
+                        <input value={item.frequency || ''} onChange={(e) => { const u = [...notesActionItems]; u[idx].frequency = e.target.value; setNotesActionItems(u); }} placeholder="Weekly" className="col-span-2 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-white" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <input id="xla-notes-email" type="checkbox" checked={notesSendEmail} onChange={(e) => setNotesSendEmail(e.target.checked)} />
+                <label htmlFor="xla-notes-email" className="text-xs text-slate-300 cursor-pointer">Email summary &amp; added tasks to participants</label>
+              </div>
+              {notesError && <div className="bg-red-950/60 border border-red-800 text-red-200 px-3 py-2 rounded-lg text-xs">{notesError}</div>}
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button type="button" onClick={() => { stopVoiceCapture(); setNotesTarget(null); }} className="px-3.5 py-1.5 text-xs text-slate-400 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={savingNotes} className="bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold uppercase cursor-pointer">{savingNotes ? 'Saving...' : 'Save Notes & Add Tasks'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

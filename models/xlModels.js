@@ -741,6 +741,32 @@ const XlGeoFencing = sequelize.define('xl_geo_fencing', {
         createdAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW }
     });
 
+    const XlWorkspaceTask = sequelize.define('xl_workspace_task', {
+        _id: { type: DataTypes.STRING, primaryKey: true, defaultValue: generateId },
+        title: { type: DataTypes.STRING, allowNull: false },
+        meetingType: { type: DataTypes.STRING, defaultValue: 'individual' },
+        meetingMode: { type: DataTypes.STRING, defaultValue: 'Google Meet' },
+        assignedTo: { type: DataTypes.STRING, allowNull: false },
+        assignedToEmail: { type: DataTypes.TEXT, defaultValue: '' },
+        assignedToUserId: { type: DataTypes.STRING, defaultValue: '' },
+        meetingWith: { type: DataTypes.STRING, allowNull: false },
+        meetingWithEmail: { type: DataTypes.TEXT, defaultValue: '' },
+        meetingDate: { type: DataTypes.STRING, allowNull: false },
+        meetingTime: { type: DataTypes.STRING, allowNull: false },
+        meetLink: { type: DataTypes.STRING, defaultValue: '' },
+        agenda: { type: DataTypes.TEXT, defaultValue: '' },
+        status: { type: DataTypes.STRING, defaultValue: 'scheduled' },
+        markedTo: { type: DataTypes.TEXT, defaultValue: '[]' },
+        updatesLog: { type: DataTypes.TEXT, defaultValue: '[]' },
+        taskItems: { type: DataTypes.TEXT, defaultValue: '[]' },
+        region: { type: DataTypes.STRING, defaultValue: '' },
+        createdByName: { type: DataTypes.STRING, defaultValue: '' },
+        createdByEmail: { type: DataTypes.STRING, defaultValue: '' },
+        createdByRole: { type: DataTypes.STRING, defaultValue: 'admin' },
+        closedAt: { type: DataTypes.DATE, allowNull: true },
+        createdAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW }
+    });
+
     return {
         XlCostCenter,
         XlProfitCenter,
@@ -778,6 +804,6 @@ const XlGeoFencing = sequelize.define('xl_geo_fencing', {
         XlOutStationAllowance,
         XlGeoFencing,
         XlGlobalSettings,
-        XlSample, XlGift, XlPrimarySales, XlSecondarySales, XlVacancyLog, XlTarget
+        XlSample, XlGift, XlPrimarySales, XlSecondarySales, XlVacancyLog, XlTarget, XlWorkspaceTask
     , XlPrimarySalesItem , XlSecondarySalesItem};
 };

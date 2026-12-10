@@ -2561,4 +2561,101 @@ router.post('/evaluate-reportee-confirmation', async (req, res) => {
     }
 });
 
+// Employee Workspace: View & Update Assigned Tasks
+router.get('/workspace-tasks', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const { ensureWorkspaceTable, serializeWorkspaceTask, userMatchesWorkspaceTask } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+
+        const email = String(req.query.email || '').trim();
+        const name = String(req.query.name || '').trim();
+        const empCode = String(req.query.empCode || '').trim();
+        if (!email && !name && !empCode) {
+            return res.json({ success: true, meetings: [] });
+        }
+
+        const rows = await XlWorkspaceTask.findAll({
+            order: [['meetingDate', 'DESC'], ['meetingTime', 'DESC'], ['createdAt', 'DESC']]
+        });
+
+        const matched = rows
+            .map(serializeWorkspaceTask)
+            .filter((t) => userMatchesWorkspaceTask({ email, name, empCode }, t));
+
+        res.json({ success: true, meetings: matched });
+    } catch (e) {
+        console.error('[Applicant Workspace GET Error]', e);
+        res.status(500).json({ success: false, message: 'Failed to load assigned tasks' });
+    }
+});
+
+router.put('/workspace-tasks/:id', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const { ensureWorkspaceTable, serializeWorkspaceTask, userMatchesWorkspaceTask, sendWorkspaceMail } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+
+        const row = await XlWorkspaceTask.findByPk(req.params.id);
+        if (!row) return res.status(404).json({ success: false, message: 'Task assignment not found' });
+
+        const body = req.body || {};
+        const serialized = serializeWorkspaceTask(row);
+        const empCtx = { email: body.email, name: body.author || body.name, empCode: body.empCode };
+        if (!userMatchesWorkspaceTask(empCtx, serialized)) {
+            return res.status(403).json({ success: false, message: 'You can only update tasks assigned to you.' });
+        }
+
+        const nextStatus = body.status || 'continuing';
+        const updatedTasks = serialized.taskItems.map((t) => {
+            if (t.id !== body.taskId) return t;
+            return {
+                ...t,
+                status: nextStatus,
+                nextDate: body.nextDate !== undefined ? body.nextDate : t.nextDate,
+                discussion: body.discussion !== undefined ? body.discussion : t.discussion,
+                updatedAt: new Date().toISOString()
+            };
+        });
+
+        const allClosed = updatedTasks.length > 0 && updatedTasks.every((t) => t.status === 'closed');
+        const targetTask = updatedTasks.find((t) => t.id === body.taskId);
+        const logEntry = {
+            id: `log-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            author: body.author || body.name || body.email || 'Employee',
+            actionType: nextStatus === 'closed' ? 'closed' : 'task_update',
+            discussion: `[${targetTask?.title || 'Task'}] (${nextStatus.toUpperCase()}) ${body.discussion || ''}`.trim(),
+            markedTo: ['Admin']
+        };
+
+        await row.update({
+            taskItems: JSON.stringify(updatedTasks),
+            status: allClosed ? 'closed' : 'follow_up',
+            closedAt: allClosed ? new Date() : null,
+            updatesLog: JSON.stringify([logEntry, ...serialized.updatesLog])
+        });
+
+        if (body.sendEmail) {
+            await sendWorkspaceMail({
+                toEmails: [process.env.ADMIN_EMAIL || process.env.EMAIL_USER || '', row.assignedToEmail, row.meetingWithEmail],
+                subject: `Employee Task Update (${nextStatus.toUpperCase()}): ${targetTask?.title || row.title}`,
+                htmlBody: `
+                    <p><strong>Assignment:</strong> ${row.title}</p>
+                    <p><strong>Task:</strong> ${targetTask?.title || row.title}</p>
+                    <p><strong>Updated By:</strong> ${logEntry.author}</p>
+                    <p><strong>Status:</strong> ${nextStatus}</p>
+                    ${body.nextDate ? `<p><strong>Next Date:</strong> ${body.nextDate}</p>` : ''}
+                    <p><strong>Update Note:</strong> ${body.discussion || 'Updated'}</p>
+                `
+            });
+        }
+
+        res.json({ success: true, meeting: serializeWorkspaceTask(row) });
+    } catch (e) {
+        console.error('[Applicant Workspace PUT Error]', e);
+        res.status(500).json({ success: false, message: 'Failed to update assigned task' });
+    }
+});
+
 module.exports = router;

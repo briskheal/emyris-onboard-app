@@ -16050,6 +16050,439 @@ router.get('/reports/targets', async (req, res) => {
     }
 });
 
+// 8. TEAM WORKSPACE (Replaced Reminders Menu — Calendar Flow, Task Flow Sheet, Meeting Cards, Notes & Action Items)
+router.get('/workspace/tasks', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const { ensureWorkspaceTable, serializeWorkspaceTask, getSavedDefaultMeetLink } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+        const [rows, defaultMeetLink] = await Promise.all([
+            XlWorkspaceTask.findAll({ order: [['meetingDate', 'DESC'], ['meetingTime', 'DESC'], ['createdAt', 'DESC']] }),
+            getSavedDefaultMeetLink()
+        ]);
+        res.json({ success: true, meetings: rows.map(serializeWorkspaceTask), defaultMeetLink });
+    } catch (e) {
+        console.error('[XLA Workspace GET Error]', e);
+        res.status(500).json({ success: false, message: e.message });
+    }
+});
+
+router.put('/workspace/settings', async (req, res) => {
+    try {
+        const { saveDefaultMeetLink } = require('../utils/workspaceHelper');
+        const saved = await saveDefaultMeetLink(req.body?.defaultMeetLink);
+        res.json({ success: true, defaultMeetLink: saved });
+    } catch (e) {
+        res.status(500).json({ success: false, message: e.message });
+    }
+});
+
+router.post('/workspace/tasks', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const { ensureWorkspaceTable, serializeWorkspaceTask, getSavedDefaultMeetLink, sendWorkspaceMail } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+
+        const {
+            title,
+            meetingType = 'individual',
+            meetingMode = 'Google Meet',
+            assignedTo,
+            assignedToEmail = '',
+            assignedToUserId = '',
+            meetingWith,
+            meetingWithEmail = '',
+            meetingDate,
+            meetingTime,
+            meetLink = '',
+            agenda = '',
+            markedTo = ['Admin'],
+            taskItems = [],
+            sendInvite = false
+        } = req.body || {};
+
+        if (!title || !assignedTo || !meetingWith || !meetingDate || !meetingTime) {
+            return res.status(400).json({ success: false, message: 'Title, Assigned To, Meeting With, Date, and Time are required.' });
+        }
+
+        const finalMeetLink = meetingMode === 'Google Meet'
+            ? (String(meetLink || '').trim() || await getSavedDefaultMeetLink())
+            : '';
+
+        const normalizedTasks = Array.isArray(taskItems) && taskItems.length > 0 && taskItems.some((t) => t.title && t.title.trim())
+            ? taskItems.filter((t) => t.title && t.title.trim()).map((t, idx) => ({
+                id: t.id || `task-${Date.now()}-${idx + 1}`,
+                title: t.title.trim(),
+                followUpDate: t.followUpDate || meetingDate,
+                frequency: String(t.frequency || '').trim(),
+                status: t.status || 'scheduled',
+                nextDate: t.nextDate || '',
+                discussion: t.discussion || '',
+                markedTo: Array.isArray(markedTo) ? markedTo : ['Admin'],
+                updatedAt: new Date().toISOString()
+            }))
+            : [{
+                id: `task-${Date.now()}-1`,
+                title: (agenda || title).trim(),
+                followUpDate: meetingDate,
+                frequency: '',
+                status: 'scheduled',
+                nextDate: '',
+                discussion: '',
+                markedTo: Array.isArray(markedTo) ? markedTo : ['Admin'],
+                updatedAt: new Date().toISOString()
+            }];
+
+        const initialLog = [{
+            id: `log-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            author: req.user?.name || req.user?.fullName || 'Admin',
+            actionType: 'scheduled',
+            discussion: agenda || `Assigned ${normalizedTasks.length} task(s) to ${assignedTo} (with ${meetingWith}) via ${meetingMode}.`,
+            markedTo: Array.isArray(markedTo) ? markedTo : ['Admin'],
+            meetingDate,
+            meetingTime,
+            meetLink: finalMeetLink
+        }];
+
+        const created = await XlWorkspaceTask.create({
+            title: title.trim(),
+            meetingType,
+            meetingMode,
+            assignedTo: assignedTo.trim(),
+            assignedToEmail: String(assignedToEmail || '').trim(),
+            assignedToUserId: String(assignedToUserId || '').trim(),
+            meetingWith: meetingWith.trim(),
+            meetingWithEmail: String(meetingWithEmail || '').trim(),
+            meetingDate,
+            meetingTime,
+            meetLink: finalMeetLink,
+            agenda: String(agenda || '').trim(),
+            status: 'scheduled',
+            markedTo: JSON.stringify(Array.isArray(markedTo) ? markedTo : ['Admin']),
+            updatesLog: JSON.stringify(initialLog),
+            taskItems: JSON.stringify(normalizedTasks),
+            region: String(req.body?.region || 'All Regions').trim(),
+            createdByName: req.user?.name || req.user?.fullName || 'Admin',
+            createdByEmail: req.user?.email || '',
+            createdByRole: 'admin'
+        });
+
+        let emailResult = { sent: false };
+        if (sendInvite) {
+            emailResult = await sendWorkspaceMail({
+                toEmails: [assignedToEmail, meetingWithEmail],
+                subject: `Workspace Assignment: ${title} (${meetingDate} at ${meetingTime})`,
+                htmlBody: `
+                    <p><strong>Assignment / Meeting:</strong> ${title}</p>
+                    <p><strong>Mode:</strong> ${meetingMode}</p>
+                    <p><strong>Assigned To:</strong> ${assignedTo}</p>
+                    <p><strong>Meeting With:</strong> ${meetingWith}</p>
+                    <p><strong>Date &amp; Time:</strong> ${meetingDate} at ${meetingTime}</p>
+                    ${finalMeetLink ? `<p><strong>Google Meet Link:</strong> <a href="${finalMeetLink}">${finalMeetLink}</a></p>` : ''}
+                    <p><strong>Assigned Tasks:</strong></p>
+                    <ol>${normalizedTasks.map((t) => `<li>${t.title} (Follow-Up: ${t.frequency || t.followUpDate})</li>`).join('')}</ol>
+                    <p>Employees can view and update their assigned tasks at <a href="https://emyrishr.in">emyrishr.in</a>.</p>
+                `
+            });
+        }
+
+        res.status(201).json({ success: true, meeting: serializeWorkspaceTask(created), emailResult });
+    } catch (e) {
+        console.error('[XLA Workspace POST Error]', e);
+        res.status(500).json({ success: false, message: e.message });
+    }
+});
+
+router.put('/workspace/tasks/:id', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const { ensureWorkspaceTable, serializeWorkspaceTask, sendWorkspaceMail } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+        const row = await XlWorkspaceTask.findByPk(req.params.id);
+        if (!row) return res.status(404).json({ success: false, message: 'Workspace item not found' });
+
+        const body = req.body || {};
+        const serialized = serializeWorkspaceTask(row);
+        const currentLogs = serialized.updatesLog;
+        const currentTasks = serialized.taskItems;
+        const actorName = body.author || req.user?.name || req.user?.fullName || 'Admin';
+        let emailResult = { sent: false };
+
+        if (body.action === 'reschedule' || body.action === 'forward') {
+            const nextDate = body.meetingDate ?? row.meetingDate;
+            const nextTime = body.meetingTime ?? row.meetingTime;
+            const nextLink = body.meetLink !== undefined ? String(body.meetLink).trim() : row.meetLink;
+            const nextWithEmail = body.meetingWithEmail !== undefined ? String(body.meetingWithEmail).trim() : row.meetingWithEmail;
+            const nextAssigneeEmail = body.assignedToEmail !== undefined ? String(body.assignedToEmail).trim() : row.assignedToEmail;
+
+            const logEntry = {
+                id: `log-${Date.now()}`,
+                timestamp: new Date().toISOString(),
+                author: actorName,
+                actionType: body.action === 'forward' ? 'forwarded' : 'rescheduled',
+                discussion: body.action === 'forward'
+                    ? `Workspace invite forwarded for ${nextDate} at ${nextTime}.`
+                    : `Rescheduled to ${nextDate} at ${nextTime}.`,
+                markedTo: serialized.markedTo,
+                meetingDate: nextDate,
+                meetingTime: nextTime,
+                meetLink: nextLink
+            };
+
+            await row.update({
+                meetingDate: nextDate,
+                meetingTime: nextTime,
+                meetLink: nextLink,
+                meetingWithEmail: nextWithEmail,
+                assignedToEmail: nextAssigneeEmail,
+                updatesLog: JSON.stringify([logEntry, ...currentLogs])
+            });
+
+            if (body.sendInvite || body.action === 'forward') {
+                emailResult = await sendWorkspaceMail({
+                    toEmails: [nextAssigneeEmail, nextWithEmail, body.extraEmails || ''],
+                    subject: `${body.action === 'forward' ? 'Workspace Invite' : 'Rescheduled'}: ${row.title} (${nextDate} at ${nextTime})`,
+                    htmlBody: `
+                        <p><strong>Meeting:</strong> ${row.title}</p>
+                        <p><strong>Date &amp; Time:</strong> ${nextDate} at ${nextTime}</p>
+                        ${nextLink ? `<p><strong>Google Meet:</strong> <a href="${nextLink}">${nextLink}</a></p>` : ''}
+                        <p>Update tasks at <a href="https://emyrishr.in">emyrishr.in</a>.</p>
+                    `
+                });
+            }
+            return res.json({ success: true, meeting: serializeWorkspaceTask(row), emailResult });
+        }
+
+        if (body.action === 'reopen') {
+            const logEntry = {
+                id: `log-${Date.now()}`,
+                timestamp: new Date().toISOString(),
+                author: actorName,
+                actionType: 'reopened',
+                discussion: 'Assignment reopened for follow-up.',
+                markedTo: serialized.markedTo
+            };
+            await row.update({ status: 'follow_up', closedAt: null, updatesLog: JSON.stringify([logEntry, ...currentLogs]) });
+            return res.json({ success: true, meeting: serializeWorkspaceTask(row) });
+        }
+
+        if (body.action === 'add_task_item') {
+            if (!body.title || !String(body.title).trim()) {
+                return res.status(400).json({ success: false, message: 'Task title is required.' });
+            }
+            const newItem = {
+                id: `task-${Date.now()}`,
+                title: String(body.title).trim(),
+                followUpDate: body.followUpDate || row.meetingDate,
+                frequency: String(body.frequency || '').trim(),
+                status: 'scheduled',
+                nextDate: '',
+                discussion: '',
+                markedTo: Array.isArray(body.markedTo) ? body.markedTo : serialized.markedTo,
+                updatedAt: new Date().toISOString()
+            };
+            const updatedTasks = [...currentTasks, newItem];
+            await row.update({ taskItems: JSON.stringify(updatedTasks), status: row.status === 'closed' ? 'follow_up' : row.status });
+            return res.json({ success: true, meeting: serializeWorkspaceTask(row) });
+        }
+
+        if (body.action === 'delete_task_item') {
+            const updatedTasks = currentTasks.filter((t) => t.id !== body.taskId);
+            await row.update({ taskItems: JSON.stringify(updatedTasks) });
+            return res.json({ success: true, meeting: serializeWorkspaceTask(row) });
+        }
+
+        if (body.action === 'update_task_item') {
+            const nextStatus = body.status || 'continuing';
+            const updatedTasks = currentTasks.map((t) => {
+                if (t.id !== body.taskId) return t;
+                return {
+                    ...t,
+                    status: nextStatus,
+                    followUpDate: body.followUpDate !== undefined ? body.followUpDate : t.followUpDate,
+                    frequency: body.frequency !== undefined ? body.frequency : t.frequency,
+                    nextDate: body.nextDate !== undefined ? body.nextDate : t.nextDate,
+                    discussion: body.discussion !== undefined ? body.discussion : t.discussion,
+                    markedTo: Array.isArray(body.markedTo) ? body.markedTo : t.markedTo,
+                    updatedAt: new Date().toISOString()
+                };
+            });
+            const allClosed = updatedTasks.length > 0 && updatedTasks.every((t) => t.status === 'closed');
+            const targetTask = updatedTasks.find((t) => t.id === body.taskId);
+            const logEntry = {
+                id: `log-${Date.now()}`,
+                timestamp: new Date().toISOString(),
+                author: actorName,
+                actionType: nextStatus === 'closed' ? 'closed' : 'task_update',
+                discussion: `[${targetTask?.title || 'Task'}] (${nextStatus.toUpperCase()}) ${body.discussion || ''}`.trim(),
+                markedTo: Array.isArray(body.markedTo) ? body.markedTo : serialized.markedTo
+            };
+
+            await row.update({
+                taskItems: JSON.stringify(updatedTasks),
+                status: allClosed ? 'closed' : 'follow_up',
+                closedAt: allClosed ? new Date() : null,
+                updatesLog: JSON.stringify([logEntry, ...currentLogs])
+            });
+
+            if (body.sendEmail) {
+                emailResult = await sendWorkspaceMail({
+                    toEmails: [row.assignedToEmail, row.meetingWithEmail, body.notifyEmails || ''],
+                    subject: `Task Update (${nextStatus.toUpperCase()}): ${targetTask?.title || row.title}`,
+                    htmlBody: `
+                        <p><strong>Task:</strong> ${targetTask?.title || row.title}</p>
+                        <p><strong>Updated By:</strong> ${actorName}</p>
+                        <p><strong>Status:</strong> ${nextStatus}</p>
+                        ${body.nextDate ? `<p><strong>Next Date:</strong> ${body.nextDate}</p>` : ''}
+                        <p><strong>Notes:</strong> ${body.discussion || 'Updated'}</p>
+                    `
+                });
+            }
+            return res.json({ success: true, meeting: serializeWorkspaceTask(row), emailResult });
+        }
+
+        // Default: meeting-level discussion update / close
+        const isClosing = body.outcome === 'close';
+        const markedTo = Array.isArray(body.markedTo) ? body.markedTo : serialized.markedTo;
+        const logEntry = {
+            id: `log-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            author: actorName,
+            actionType: isClosing ? 'closed' : 'follow_up',
+            discussion: String(body.discussion || '').trim(),
+            markedTo
+        };
+        let updatedTasks = currentTasks;
+        if (isClosing) {
+            updatedTasks = currentTasks.map((t) => ({ ...t, status: 'closed', updatedAt: new Date().toISOString() }));
+        } else if (body.nextTask && String(body.nextTask).trim()) {
+            updatedTasks = [...currentTasks, {
+                id: `task-${Date.now()}`,
+                title: String(body.nextTask).trim(),
+                followUpDate: body.nextDate || row.meetingDate,
+                frequency: '',
+                status: 'scheduled',
+                nextDate: '',
+                discussion: '',
+                markedTo,
+                updatedAt: new Date().toISOString()
+            }];
+        }
+
+        await row.update({
+            status: isClosing ? 'closed' : 'follow_up',
+            closedAt: isClosing ? new Date() : null,
+            markedTo: JSON.stringify(markedTo),
+            taskItems: JSON.stringify(updatedTasks),
+            updatesLog: JSON.stringify([logEntry, ...currentLogs])
+        });
+
+        if (body.sendEmail) {
+            emailResult = await sendWorkspaceMail({
+                toEmails: [row.assignedToEmail, row.meetingWithEmail, body.notifyEmails || ''],
+                subject: `Discussion Update: ${row.title}`,
+                htmlBody: `<p><strong>By:</strong> ${actorName}</p><p>${body.discussion || ''}</p>`
+            });
+        }
+        res.json({ success: true, meeting: serializeWorkspaceTask(row), emailResult });
+    } catch (e) {
+        console.error('[XLA Workspace PUT Error]', e);
+        res.status(500).json({ success: false, message: e.message });
+    }
+});
+
+router.post('/workspace/tasks/:id/notes', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const {
+            ensureWorkspaceTable, serializeWorkspaceTask, sendWorkspaceMail,
+            extractNotesLocally, extractNotesWithGemini
+        } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+        const row = await XlWorkspaceTask.findByPk(req.params.id);
+        if (!row) return res.status(404).json({ success: false, message: 'Workspace item not found' });
+
+        const body = req.body || {};
+        const defaultDate = row.meetingDate || new Date().toISOString().split('T')[0];
+
+        if (body.mode === 'extract') {
+            const rawNotes = String(body.rawNotes || '').trim();
+            if (!rawNotes) return res.status(400).json({ success: false, message: 'Please paste or dictate notes first.' });
+            const aiResult = await extractNotesWithGemini(rawNotes, row.title, defaultDate);
+            return res.json({ success: true, ...(aiResult || extractNotesLocally(rawNotes, defaultDate)) });
+        }
+
+        const serialized = serializeWorkspaceTask(row);
+        const rawNotes = String(body.rawNotes || '').trim();
+        const summary = String(body.summary || '').trim();
+        const incoming = Array.isArray(body.actionItems) ? body.actionItems : [];
+        const markedTo = Array.isArray(body.markedTo) && body.markedTo.length > 0 ? body.markedTo : ['Admin'];
+
+        const newTasks = incoming
+            .filter((t) => t && t.selected !== false && String(t.title || '').trim())
+            .map((t, idx) => ({
+                id: `task-${Date.now()}-${idx + 1}`,
+                title: String(t.title).trim(),
+                followUpDate: t.followUpDate || defaultDate,
+                frequency: String(t.frequency || '').trim(),
+                status: 'scheduled',
+                nextDate: '',
+                discussion: '',
+                markedTo,
+                updatedAt: new Date().toISOString()
+            }));
+
+        const parts = [];
+        if (summary) parts.push(`Summary:\n${summary}`);
+        if (newTasks.length > 0) parts.push(`Added ${newTasks.length} Action Item(s):\n${newTasks.map((t, i) => `${i + 1}. ${t.title}`).join('\n')}`);
+        if (rawNotes && rawNotes !== summary) parts.push(`Notes / Transcript:\n${rawNotes}`);
+
+        const logEntry = {
+            id: `log-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            author: req.user?.name || req.user?.fullName || 'Admin',
+            actionType: 'meeting_notes',
+            discussion: parts.join('\n\n'),
+            markedTo
+        };
+
+        await row.update({
+            taskItems: JSON.stringify([...serialized.taskItems, ...newTasks]),
+            updatesLog: JSON.stringify([logEntry, ...serialized.updatesLog])
+        });
+
+        let emailResult = { sent: false };
+        if (body.sendEmail) {
+            emailResult = await sendWorkspaceMail({
+                toEmails: [row.assignedToEmail, row.meetingWithEmail, body.notifyEmails || ''],
+                subject: `Meeting Notes & Action Items: ${row.title}`,
+                htmlBody: `
+                    <p><strong>Meeting:</strong> ${row.title}</p>
+                    ${summary ? `<p><strong>Summary:</strong><br/>${summary.replace(/\n/g, '<br/>')}</p>` : ''}
+                    ${newTasks.length > 0 ? `<ol>${newTasks.map((t) => `<li>${t.title}</li>`).join('')}</ol>` : ''}
+                `
+            });
+        }
+        res.json({ success: true, meeting: serializeWorkspaceTask(row), addedTasksCount: newTasks.length, emailResult });
+    } catch (e) {
+        console.error('[XLA Workspace Notes Error]', e);
+        res.status(500).json({ success: false, message: e.message });
+    }
+});
+
+router.delete('/workspace/tasks/:id', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const { ensureWorkspaceTable } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+        await XlWorkspaceTask.destroy({ where: { _id: req.params.id } });
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ success: false, message: e.message });
+    }
+});
+
 module.exports = router;
 
 

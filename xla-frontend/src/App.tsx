@@ -27,7 +27,7 @@ import AllPrimarySales from './pages/AllPrimarySales';
 import SecondarySales from './pages/SecondarySales';
 import AllSecondarySales from './pages/AllSecondarySales';
 import Attendance from './pages/Attendance';
-import Reminders from './pages/Reminders';
+import Workspace from './pages/Workspace';
 import CRM from './pages/CRM';
 import ProfitAnalysis from './pages/ProfitAnalysis';
 import CostCenterManagement from './pages/CostCenterManagement';
@@ -114,7 +114,8 @@ function App() {
           <Route path="extras/performance" element={<PerformanceMenu />} />
           <Route path="extras/e-detailing" element={<EDetailing />} />
           <Route path="extras/attendance" element={<Attendance />} />
-          <Route path="extras/reminders" element={<Reminders />} />
+          <Route path="extras/workspace" element={<Workspace />} />
+          <Route path="extras/reminders" element={<Workspace />} />
           <Route path="extras/crm" element={<CRM />} />
           <Route path="extras/profit" element={<ProfitAnalysis />} />
           <Route path="extras/profit/cost-center" element={<CostCenterManagement />} />
