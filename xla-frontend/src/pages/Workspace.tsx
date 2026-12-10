@@ -4,7 +4,7 @@ import {
   Video, Calendar, Clock, Users, Plus, ExternalLink, Copy, Check,
   Send, MessageSquarePlus, Trash2, Edit3,
   RefreshCw, Search, RotateCcw, X, Table2, LayoutList, Mic, MicOff,
-  Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail
+  Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail, Maximize2, Minimize2
 } from 'lucide-react';
 
 const MONTH_NAMES = [
@@ -34,6 +34,7 @@ export default function Workspace() {
   const todayStr = toYYYYMMDD(now.getFullYear(), now.getMonth(), now.getDate());
 
   const [activeView, setActiveView] = useState<'calendar' | 'sheet' | 'meetings'>('calendar');
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const [meetings, setMeetings] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -493,7 +494,7 @@ export default function Workspace() {
   const dayEntries = itemsByDate[selectedDate] || [];
 
   return (
-    <div className="min-h-screen bg-[#0f172a] text-slate-200 p-3 sm:p-5 space-y-4 rounded-xl">
+    <div className={isFullScreen ? 'fixed inset-0 z-50 bg-[#0f172a] text-slate-200 p-3 sm:p-5 space-y-4 overflow-y-auto' : 'min-h-screen bg-[#0f172a] text-slate-200 p-3 sm:p-5 space-y-4 rounded-xl'}>
       {/* Header Card */}
       <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
         <div>
@@ -520,6 +521,13 @@ export default function Workspace() {
             className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Plus size={14} /> Schedule / Assign
+          </button>
+          <button
+            onClick={() => setIsFullScreen((f) => !f)}
+            title={isFullScreen ? 'Exit Full Screen' : 'Expand Workspace Full Screen'}
+            className="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            {isFullScreen ? <><Minimize2 size={13} /> Exit Full</> : <><Maximize2 size={13} /> Full Screen</>}
           </button>
         </div>
       </div>

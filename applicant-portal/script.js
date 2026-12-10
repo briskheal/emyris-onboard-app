@@ -1499,6 +1499,7 @@ function injectReactWorkspaceSidebarTab() {
     wsBtn.type = 'button';
     const inactiveRef = buttons.find((b) => b.textContent && b.textContent.includes('Confirmation Process')) || assignedTestsBtn;
     wsBtn.style.cssText = inactiveRef.style.cssText;
+    wsBtn.style.fontFamily = "'Montserrat', sans-serif";
     wsBtn.style.background = 'transparent';
     wsBtn.style.border = 'none';
     wsBtn.innerHTML = `📋 <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Assigned Tasks</span> <span id="empWsBadgeCount" style="display:none;background:#10b981;color:#fff;padding:1px 7px;border-radius:12px;font-size:0.72rem;margin-left:auto;font-weight:800;">0</span>`;
@@ -1533,14 +1534,32 @@ function injectReactWorkspaceSidebarTab() {
         if (panel) panel.style.display = 'none';
         wsBtn.style.background = 'transparent';
         wsBtn.style.boxShadow = 'none';
-        if (contentCol) {
-            Array.from(contentCol.children).forEach((ch) => {
+        const currentMain = root.querySelector('main');
+        const targetCol = (currentMain && currentMain.firstElementChild) || contentCol;
+        if (targetCol) {
+            const headerCard = targetCol.firstElementChild;
+            if (headerCard && headerCard.dataset.empWsCompact === '1') {
+                headerCard.style.padding = headerCard.dataset.empWsOrigPad || '';
+                headerCard.style.marginBottom = headerCard.dataset.empWsOrigMargin || '';
+                const h2 = headerCard.querySelector('h2');
+                if (h2) h2.style.fontSize = h2.dataset.empWsOrigSize || '';
+                delete headerCard.dataset.empWsCompact;
+            }
+            Array.from(targetCol.children).forEach((ch) => {
                 if (ch.id !== 'empWsReactPanel' && ch.dataset.empWsHidden === '1') {
                     ch.style.display = ch.dataset.empWsPrevDisplay || '';
                     delete ch.dataset.empWsHidden;
                 }
             });
         }
+        buttons.forEach((b) => {
+            if (b.id !== 'empWsSidebarBtn' && b.dataset.empWsOrigBg !== undefined) {
+                b.style.background = b.dataset.empWsOrigBg;
+                b.style.boxShadow = b.dataset.empWsOrigShadow || '';
+                delete b.dataset.empWsOrigBg;
+                delete b.dataset.empWsOrigShadow;
+            }
+        });
     };
 
     // Hide our panel when user clicks any native React sidebar tab
@@ -1556,10 +1575,36 @@ function injectReactWorkspaceSidebarTab() {
         const targetCol = (currentMain && currentMain.firstElementChild) || contentCol;
         if (!targetCol) return;
 
+        // Clear active highlight from other sidebar buttons
+        buttons.forEach((b) => {
+            if (b.id !== 'empWsSidebarBtn' && (b.style.background.includes('6366f1') || b.style.background.includes('rgb(99, 102, 241)'))) {
+                b.dataset.empWsOrigBg = b.style.background;
+                b.dataset.empWsOrigShadow = b.style.boxShadow;
+                b.style.background = 'transparent';
+                b.style.boxShadow = 'none';
+            }
+        });
+
         // Highlight Assigned Tasks button
         wsBtn.style.background = 'linear-gradient(135deg, #059669, #10b981)';
         wsBtn.style.color = '#fff';
         wsBtn.style.boxShadow = '0 4px 15px rgba(16,185,129,0.35)';
+
+        // Compact the "Welcome back" header card so Assigned Tasks gets maximum screen space
+        const headerCard = targetCol.firstElementChild;
+        if (headerCard && headerCard.dataset.empWsCompact !== '1') {
+            headerCard.dataset.empWsCompact = '1';
+            headerCard.dataset.empWsOrigPad = headerCard.style.padding;
+            headerCard.dataset.empWsOrigMargin = headerCard.style.marginBottom;
+            headerCard.style.padding = '10px 18px';
+            headerCard.style.marginBottom = '12px';
+            const h2 = headerCard.querySelector('h2');
+            if (h2) {
+                h2.dataset.empWsOrigSize = h2.style.fontSize;
+                h2.style.fontSize = '1.08rem';
+                h2.style.margin = '0';
+            }
+        }
 
         // Hide native React tab cards below header
         Array.from(targetCol.children).forEach((ch, idx) => {
@@ -1574,7 +1619,7 @@ function injectReactWorkspaceSidebarTab() {
         if (!panel) {
             panel = document.createElement('div');
             panel.id = 'empWsReactPanel';
-            panel.style.cssText = 'background:#0f172a;border:1px solid rgba(16,185,129,0.4);border-radius:16px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,0.4);margin-top:16px;';
+            panel.style.cssText = "font-family:'Montserrat',sans-serif;background:#0f172a;border:1px solid rgba(16,185,129,0.4);border-radius:14px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,0.4);margin-top:8px;";
             targetCol.appendChild(panel);
         }
         panel.style.display = 'block';

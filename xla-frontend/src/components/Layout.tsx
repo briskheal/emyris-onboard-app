@@ -41,7 +41,7 @@ const navItems = [
   { path: '/extras/secondary', icon: BarChart3, label: 'Secondary Sales' },
   { path: '/utilities', icon: ClipboardList, label: 'Reports' },
   { path: '/extras/attendance', icon: Clock, label: 'Attendance' },
-  { path: '/extras/reminders', icon: Bell, label: 'Reminders' },
+  { path: '/extras/workspace', icon: Bell, label: 'Workspace' },
   { path: '/extras/leave', icon: CheckSquare, label: 'Leave Request' },
   { path: '/extras/samples', icon: Gift, label: 'Samples & Gifts' },
   { path: '/extras/profit', icon: PieChart, label: 'Profit Analysis' },
