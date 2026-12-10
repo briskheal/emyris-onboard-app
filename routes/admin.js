@@ -4467,7 +4467,18 @@ router.get('/payrun-preview', async (req, res) => {
                     expense: Math.round(approvedExpense),
                     finalSalary: Math.round(baseNetSalary - ptDed - pfDed - loanDed - advDed + approvedExpense),
                     sendEmail: true,
-                    calcBreakup
+                    calcBreakup,
+                    origBreakup: {
+                        basic,
+                        hra,
+                        conveyance: conv,
+                        medical: med,
+                        lta,
+                        edu,
+                        special
+                    },
+                    applyPt: sb.applyPt !== false && sb.applyPt !== 'false' && sb.applyPt !== 0 && sb.applyPt !== '0',
+                    applyPf: sb.applyPf !== false && sb.applyPf !== 'false' && sb.applyPf !== 0 && sb.applyPf !== '0'
                 });
             }
         }

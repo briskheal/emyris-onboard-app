@@ -108,6 +108,85 @@ const PayrunSystem: React.FC = () => {
         }
     };
 
+    const handleAttendanceChange = (index: number, field: 'present' | 'absent' | 'leave' | 'holiday', valStr: string) => {
+        const rawVal = parseFloat(valStr);
+        const val = isNaN(rawVal) ? 0 : Math.max(0, rawVal);
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        const totalMonthDays = parseFloat(p.totalMonthDays) || 31;
+
+        if (!p.origBreakup && p.calcBreakup && (parseFloat(p.payableDays) || 0) > 0) {
+            const oldFactor = parseFloat(p.payableDays) / totalMonthDays;
+            if (oldFactor > 0) {
+                p.origBreakup = {
+                    basic: Math.round((parseFloat(p.calcBreakup.basic) || 0) / oldFactor),
+                    hra: Math.round((parseFloat(p.calcBreakup.hra) || 0) / oldFactor),
+                    conveyance: Math.round((parseFloat(p.calcBreakup.conveyance) || 0) / oldFactor),
+                    medical: Math.round((parseFloat(p.calcBreakup.medical) || 0) / oldFactor),
+                    lta: Math.round((parseFloat(p.calcBreakup.lta) || 0) / oldFactor),
+                    edu: Math.round((parseFloat(p.calcBreakup.edu) || 0) / oldFactor),
+                    special: Math.round((parseFloat(p.calcBreakup.special) || 0) / oldFactor),
+                };
+            }
+        }
+
+        const clampedVal = Math.min(totalMonthDays, val);
+        p[field] = clampedVal;
+
+        if (field === 'absent') {
+            p.present = Math.max(0, totalMonthDays - (clampedVal + (parseFloat(p.leave) || 0) + (parseFloat(p.holiday) || 0)));
+        } else {
+            const nonAbsent = (parseFloat(p.present) || 0) + (parseFloat(p.leave) || 0) + (parseFloat(p.holiday) || 0);
+            p.absent = Math.max(0, totalMonthDays - nonAbsent);
+        }
+
+        const payableDays = Math.min(totalMonthDays, Math.max(0, totalMonthDays - (parseFloat(p.absent) || 0)));
+        p.payableDays = payableDays;
+
+        const factor = totalMonthDays > 0 ? payableDays / totalMonthDays : 0;
+
+        if (p.origBreakup) {
+            const ob = p.origBreakup;
+            const newBreakup = {
+                basic: Math.round((parseFloat(ob.basic) || 0) * factor),
+                hra: Math.round((parseFloat(ob.hra) || 0) * factor),
+                conveyance: Math.round((parseFloat(ob.conveyance) || 0) * factor),
+                medical: Math.round((parseFloat(ob.medical) || 0) * factor),
+                lta: Math.round((parseFloat(ob.lta) || 0) * factor),
+                edu: Math.round((parseFloat(ob.edu) || 0) * factor),
+                special: Math.round((parseFloat(ob.special) || 0) * factor),
+            };
+            p.calcBreakup = newBreakup;
+            p.baseNetSalary = Object.values(newBreakup).reduce((a: number, b: number) => a + b, 0);
+        } else if (p.originalGross !== undefined) {
+            p.baseNetSalary = Math.round((parseFloat(p.originalGross) || 0) * factor);
+        }
+
+        if (p.applyPt !== false) {
+            if (p.baseNetSalary > 20000) p.ptDed = 200;
+            else if (p.baseNetSalary > 15000) p.ptDed = 150;
+            else p.ptDed = 0;
+        }
+        if (p.applyPf !== false && p.calcBreakup) {
+            const pfVal = Math.round((parseFloat(p.calcBreakup.basic) || 0) * 0.12);
+            p.pfDed = pfVal > 1800 ? 1800 : pfVal;
+        }
+
+        p.salDed = Math.round((parseFloat(p.penaltyDays) || 0) * (parseFloat(p.dailyRate) || 0));
+        p.finalSalary = Math.round(
+            (parseFloat(p.baseNetSalary) || 0) -
+            (parseFloat(p.salDed) || 0) -
+            (parseFloat(p.ptDed) || 0) -
+            (parseFloat(p.pfDed) || 0) -
+            (parseFloat(p.loanDed) || 0) -
+            (parseFloat(p.advDed) || 0) +
+            (parseFloat(p.expense) || 0)
+        );
+
+        updated[index] = p;
+        setPreviews(updated);
+    };
+
     const handlePenaltyChange = (index: number, daysStr: string) => {
         const days = parseFloat(daysStr) || 0;
         const updated = [...previews];
@@ -443,7 +522,7 @@ const PayrunSystem: React.FC = () => {
                                             </div>
                                         </th>
                                         <th>Employee Details</th>
-                                        <th style={{ textAlign: 'center' }}>Attendance (P/A/L/H)</th>
+                                        <th style={{ textAlign: 'center', minWidth: '210px' }}>Attendance (P/A/L/H)</th>
                                         <th style={{ textAlign: 'center', width: '100px' }}>PT Ded</th>
                                         <th style={{ textAlign: 'center', width: '100px' }}>PF Ded</th>
                                         <th style={{ textAlign: 'center', width: '100px' }}>Penalty Days</th>
@@ -462,11 +541,16 @@ const PayrunSystem: React.FC = () => {
                                                 <div style={{ fontWeight: '600' }}>{p.empName}</div>
                                                 <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>{p.empCode}</div>
                                             </td>
-                                            <td style={{ textAlign: 'center', fontSize: '0.9rem' }}>
-                                                <span style={{ fontWeight: 'bold' }}>{p.present}</span> / 
-                                                <span> {p.absent}</span> / 
-                                                <span> {p.leave}</span> / 
-                                                <span> {p.holiday}</span>
+                                            <td style={{ textAlign: 'center', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
+                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.present} onChange={(e) => handleAttendanceChange(idx, 'present', e.target.value)} title="Present Days (P)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem', fontWeight: 'bold' }} />
+                                                    <span style={{ opacity: 0.6 }}>/</span>
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.absent} onChange={(e) => handleAttendanceChange(idx, 'absent', e.target.value)} title="Absent Days (A)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <span style={{ opacity: 0.6 }}>/</span>
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.leave} onChange={(e) => handleAttendanceChange(idx, 'leave', e.target.value)} title="Leave Days (L)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <span style={{ opacity: 0.6 }}>/</span>
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.holiday} onChange={(e) => handleAttendanceChange(idx, 'holiday', e.target.value)} title="Holiday Days (H)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                </div>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
                                                 <input type="number" min="0" value={p.ptDed} onChange={(e) => handlePTChange(idx, e.target.value)} className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
