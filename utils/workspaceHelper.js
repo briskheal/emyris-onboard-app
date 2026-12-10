@@ -42,10 +42,14 @@ function serializeWorkspaceTask(row) {
   };
 }
 
-async function getSavedDefaultMeetLink() {
+async function getSavedDefaultMeetLink(region) {
   try {
     const { XlGlobalSettings } = require('../db');
     const gSet = await XlGlobalSettings.findOne();
+    const regKey = String(region || '').trim().toLowerCase();
+    if (regKey && gSet?.settings?.regionMeetLinks?.[regKey]) {
+      return gSet.settings.regionMeetLinks[regKey];
+    }
     if (gSet?.settings?.defaultGoogleMeetLink) {
       return gSet.settings.defaultGoogleMeetLink;
     }
@@ -53,14 +57,23 @@ async function getSavedDefaultMeetLink() {
   return DEFAULT_MEET_LINK;
 }
 
-async function saveDefaultMeetLink(link) {
+async function saveDefaultMeetLink(link, region) {
   const { XlGlobalSettings } = require('../db');
   const cleanLink = String(link || '').trim() || DEFAULT_MEET_LINK;
+  const regKey = String(region || '').trim().toLowerCase();
   let gSet = await XlGlobalSettings.findOne();
   if (!gSet) {
-    await XlGlobalSettings.create({ settings: { defaultGoogleMeetLink: cleanLink } });
+    const initSettings = regKey && regKey !== 'all regions'
+      ? { regionMeetLinks: { [regKey]: cleanLink } }
+      : { defaultGoogleMeetLink: cleanLink };
+    await XlGlobalSettings.create({ settings: initSettings });
   } else {
-    const nextSettings = { ...(gSet.settings || {}), defaultGoogleMeetLink: cleanLink };
+    const nextSettings = { ...(gSet.settings || {}) };
+    if (regKey && regKey !== 'all regions') {
+      nextSettings.regionMeetLinks = { ...(nextSettings.regionMeetLinks || {}), [regKey]: cleanLink };
+    } else {
+      nextSettings.defaultGoogleMeetLink = cleanLink;
+    }
     await gSet.update({ settings: nextSettings });
   }
   return cleanLink;

@@ -190,7 +190,7 @@ router.get('/tasks', async (req, res) => {
 
     const [rows, defaultMeetLink, reportees] = await Promise.all([
       XlWorkspaceTask.findAll({ order: [['meetingDate', 'DESC'], ['meetingTime', 'DESC'], ['createdAt', 'DESC']] }),
-      getSavedDefaultMeetLink(),
+      getSavedDefaultMeetLink(user.region),
       resolveManagerReportees(user),
     ]);
 
@@ -208,6 +208,19 @@ router.get('/tasks', async (req, res) => {
     res.json({ success: true, meetings, reportees, defaultMeetLink, user });
   } catch (e) {
     console.error('[Workspace Manager GET Error]', e);
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// PUT /api/workspace/settings (Save regional Google Meet link)
+router.put('/settings', async (req, res) => {
+  try {
+    const user = getManagerFromReq(req);
+    if (!user) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    const { saveDefaultMeetLink } = require('../utils/workspaceHelper');
+    const saved = await saveDefaultMeetLink(req.body?.defaultMeetLink, req.body?.region || user.region);
+    res.json({ success: true, defaultMeetLink: saved });
+  } catch (e) {
     res.status(500).json({ success: false, message: e.message });
   }
 });

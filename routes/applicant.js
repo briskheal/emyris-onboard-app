@@ -2594,10 +2594,11 @@ router.get('/workspace-employees', async (req, res) => {
     try {
         const { XlUser, Applicant } = require('../db');
         const { getSavedDefaultMeetLink } = require('../utils/workspaceHelper');
+        const region = String(req.query.region || '').trim();
         const [xlUsers, applicants, defaultMeetLink] = await Promise.all([
             XlUser ? XlUser.findAll({ raw: true }).catch(() => []) : [],
             Applicant ? Applicant.find({}).catch(() => []) : [],
-            getSavedDefaultMeetLink()
+            getSavedDefaultMeetLink(region)
         ]);
 
         const byEmail = new Map();
@@ -2736,6 +2737,16 @@ router.post('/workspace-tasks', async (req, res) => {
     } catch (e) {
         console.error('[Applicant Workspace POST Error]', e);
         res.status(500).json({ success: false, message: e.message || 'Failed to schedule meeting' });
+    }
+});
+
+router.put('/workspace-meet-link', async (req, res) => {
+    try {
+        const { saveDefaultMeetLink } = require('../utils/workspaceHelper');
+        const saved = await saveDefaultMeetLink(req.body?.meetLink, req.body?.region);
+        res.json({ success: true, defaultMeetLink: saved });
+    } catch (e) {
+        res.status(500).json({ success: false, message: e.message || 'Failed to save link' });
     }
 });
 

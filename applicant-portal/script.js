@@ -1562,7 +1562,13 @@ async function openEmpScheduleModal() {
                     <div id="empSchedTaskRows" style="display:grid;gap:6px;"></div>
                 </div>
                 <div>
-                    <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">GOOGLE MEET LINK</label>
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:4px;">
+                        <label style="font-size:11px;color:#94a3b8;font-weight:700;">GOOGLE MEET LINK (${app?.hq || app?.headquarter || 'REGION'} DEFAULT)</label>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <button type="button" id="empSaveRegLinkBtn" onclick="saveEmpRegionMeetLink()" style="background:#1e293b;border:1px solid #475569;color:#6ee7b7;border-radius:6px;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;">Save for Region</button>
+                            <a href="https://meet.google.com/new" target="_blank" rel="noreferrer" style="background:#059669;color:#fff;border-radius:6px;padding:3px 8px;font-size:10px;font-weight:700;text-decoration:none;">🎥 Create Instant Meet</a>
+                        </div>
+                    </div>
                     <input id="empSchedMeet" value="https://meet.google.com/gzo-dhjh-okf" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#6ee7b7;font-family:monospace;font-size:12px;" />
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;cursor:pointer;">
@@ -1579,7 +1585,8 @@ async function openEmpScheduleModal() {
     renderEmpSchedTaskRows();
 
     try {
-        const res = await fetch('/api/applicant/workspace-employees');
+        const region = app?.hq || app?.headquarter || '';
+        const res = await fetch('/api/applicant/workspace-employees?region=' + encodeURIComponent(region));
         const d = await res.json();
         _empSchedEmployees = d.employees || [];
         if (d.defaultMeetLink) {
@@ -1649,6 +1656,30 @@ function addEmpSchedTaskRow() {
     const dt = document.getElementById('empSchedDate')?.value || new Date().toISOString().split('T')[0];
     _empSchedTasks.push({ title: '', followUpDate: dt, frequency: '' });
     renderEmpSchedTaskRows();
+}
+
+async function saveEmpRegionMeetLink() {
+    const app = _empWorkspaceApp || currentApplicant;
+    const meetLink = document.getElementById('empSchedMeet')?.value?.trim() || '';
+    const region = app?.hq || app?.headquarter || 'Team';
+    const btn = document.getElementById('empSaveRegLinkBtn');
+    try {
+        if (btn) btn.textContent = 'Saving...';
+        const res = await fetch('/api/applicant/workspace-meet-link', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ meetLink, region })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed');
+        if (btn) {
+            btn.textContent = '✓ Saved for Region';
+            setTimeout(() => { btn.textContent = 'Save for Region'; }, 2500);
+        }
+    } catch (err) {
+        if (btn) btn.textContent = 'Save for Region';
+        alert(err.message || 'Failed to save regional Meet link');
+    }
 }
 
 async function submitEmpScheduleModal() {

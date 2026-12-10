@@ -156,6 +156,8 @@ export default function ManagerWorkspace() {
   const [calMonth, setCalMonth] = useState(now.getMonth());
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [defaultMeetLink, setDefaultMeetLink] = useState('https://meet.google.com/gzo-dhjh-okf');
+  const [savingMeetLink, setSavingMeetLink] = useState(false);
+  const [savedMeetNotice, setSavedMeetNotice] = useState(false);
 
   // Create Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -319,6 +321,25 @@ export default function ManagerWorkspace() {
       applyParticipantIds(selectedIds.filter((id) => !allFiltered.includes(id)));
     } else {
       applyParticipantIds(Array.from(new Set([...selectedIds, ...allFiltered])));
+    }
+  };
+
+  const handleSaveRegionMeetLink = async () => {
+    try {
+      setSavingMeetLink(true);
+      const res = await axios.put('/api/workspace/settings', {
+        defaultMeetLink: newForm.meetLink.trim(),
+        region: user?.region || '',
+      }, { headers: authHeaders() });
+      if (res.data?.defaultMeetLink) {
+        setDefaultMeetLink(res.data.defaultMeetLink);
+        setSavedMeetNotice(true);
+        setTimeout(() => setSavedMeetNotice(false), 2500);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to save regional Meet link');
+    } finally {
+      setSavingMeetLink(false);
     }
   };
 
@@ -910,7 +931,17 @@ export default function ManagerWorkspace() {
               </div>
 
               <div>
-                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>GOOGLE MEET LINK</label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>GOOGLE MEET LINK ({user.region || 'REGIONAL'} DEFAULT)</label>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <button type="button" onClick={handleSaveRegionMeetLink} disabled={savingMeetLink} style={{ background: '#0f172a', border: '1px solid #475569', color: '#6ee7b7', borderRadius: '6px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, cursor: 'pointer' }}>
+                      {savingMeetLink ? 'Saving...' : savedMeetNotice ? '✓ Saved for Region' : 'Save for Region'}
+                    </button>
+                    <a href="https://meet.google.com/new" target="_blank" rel="noreferrer" style={{ background: '#059669', color: '#fff', borderRadius: '6px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Video size={11} /> Create Instant Meet
+                    </a>
+                  </div>
+                </div>
                 <input value={newForm.meetLink} onChange={(e) => setNewForm({ ...newForm, meetLink: e.target.value })} style={{ ...inputStyle, marginTop: '4px', color: '#6ee7b7', fontFamily: 'monospace' }} />
               </div>
 
