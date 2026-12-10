@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   Video, Calendar, Clock, Users, Plus, ExternalLink,
-  RefreshCw, Search, X,
+  RefreshCw, Search, X, Trash2,
   Table2, LayoutList, Mic, MicOff, Sparkles, FileText,
-  ChevronLeft, ChevronRight, LogOut, ShieldCheck
+  ChevronLeft, ChevronRight, LogOut, ShieldCheck, History, Maximize2, Minimize2
 } from 'lucide-react';
 
 const MONTH_NAMES = [
@@ -14,6 +14,23 @@ const MONTH_NAMES = [
 
 function toYYYYMMDD(y: number, m: number, d: number) {
   return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function formatDDMMYYYY(dateStr?: string) {
+  if (!dateStr) return '-';
+  const clean = String(dateStr).split('T')[0];
+  const parts = clean.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
+function getDisplayName(u: any) {
+  if (!u) return '';
+  const full = [u.firstName, u.middleName, u.lastName].filter(Boolean).join(' ').trim();
+  return (
+    String(u.name || u.fullName || full || u.employeeName || '').trim() ||
+    (u.email ? String(u.email).split('@')[0] : String(u.id || ''))
+  );
 }
 
 function getBadgeStyle(status: string) {
@@ -29,11 +46,80 @@ function getBadgeStyle(status: string) {
   }
 }
 
+function buildGoogleCalendarUrl(m: any) {
+  const dt = String(m.meetingDate || '').replace(/-/g, '');
+  const [hh, mm] = String(m.meetingTime || '10:00').split(':').map((n) => parseInt(n, 10) || 0);
+  if (!dt) return 'https://calendar.google.com/calendar/render?action=TEMPLATE';
+  const startStr = `${dt}T${String(hh).padStart(2, '0')}${String(mm).padStart(2, '0')}00`;
+  const endHour = (hh + 1) % 24;
+  const endStr = `${dt}T${String(endHour).padStart(2, '0')}${String(mm).padStart(2, '0')}00`;
+  const freqs = (m.taskItems || []).map((t: any) => String(t.frequency || '').toLowerCase());
+  const rrule = freqs.some((f: string) => f.includes('daily'))
+    ? 'RRULE:FREQ=DAILY'
+    : freqs.some((f: string) => f.includes('bi-weekly'))
+    ? 'RRULE:FREQ=WEEKLY;INTERVAL=2'
+    : freqs.some((f: string) => f.includes('weekly'))
+    ? 'RRULE:FREQ=WEEKLY'
+    : freqs.some((f: string) => f.includes('monthly'))
+    ? 'RRULE:FREQ=MONTHLY'
+    : '';
+
+  const details = [
+    m.meetLink ? `Google Meet: ${m.meetLink}` : '',
+    ...(m.taskItems || []).map((t: any, i: number) => `${i + 1}. ${t.title}${t.frequency ? ` (${t.frequency})` : ''}`),
+  ].filter(Boolean).join('\n');
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `Emyris Regional: ${m.title || 'Workspace Meeting'}`,
+    dates: `${startStr}/${endStr}`,
+    details,
+  });
+  if (rrule) params.set('recur', rrule);
+  const emails = [m.assignedToEmail, m.meetingWithEmail].filter(Boolean).join(',');
+  if (emails) params.set('add', emails);
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function getTaskHistoryEntries(meeting: any, task: any) {
+  const list: any[] = [];
+  const seen = new Set<string>();
+  const pushItem = (item: any) => {
+    const key = `${item.date || ''}|${String(item.discussion || '').trim().toLowerCase()}`;
+    if (!item.discussion && !item.date) return;
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(item);
+  };
+  if (Array.isArray(task.history)) task.history.forEach((h: any) => pushItem(h));
+  const prefix = `[${String(task.title || '').trim()}]`;
+  if (Array.isArray(meeting?.updatesLog)) {
+    [...meeting.updatesLog].reverse().forEach((log: any) => {
+      const text = String(log.discussion || '');
+      if (prefix.length > 2 && text.includes(prefix)) {
+        const cleaned = text.replace(prefix, '').replace(/^\s*\([^)]+\)\s*/, '').trim();
+        pushItem({
+          id: log.id,
+          date: log.meetingDate || (log.timestamp ? String(log.timestamp).split('T')[0] : task.followUpDate),
+          status: log.actionType === 'closed' ? 'closed' : 'continuing',
+          discussion: cleaned,
+          author: log.author || 'Manager',
+          timestamp: log.timestamp,
+        });
+      }
+    });
+  }
+  if (list.length === 0 && (task.nextDate || task.discussion)) {
+    pushItem({ id: 'latest', date: task.nextDate || task.followUpDate, status: task.status, discussion: task.discussion || '', author: '' });
+  }
+  return list;
+}
+
 const cardStyle: React.CSSProperties = {
   background: '#1e293b',
   border: '1px solid #334155',
   borderRadius: '12px',
-  padding: '16px',
+  padding: '14px',
 };
 
 const inputStyle: React.CSSProperties = {
@@ -59,8 +145,9 @@ export default function ManagerWorkspace() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [activeView, setActiveView] = useState<'calendar' | 'sheet' | 'meetings'>('calendar');
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const [meetings, setMeetings] = useState<any[]>([]);
-  const [reportees, setReportees] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'follow_up' | 'closed'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -75,6 +162,8 @@ export default function ManagerWorkspace() {
   const [savingNew, setSavingNew] = useState(false);
   const [createError, setCreateError] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [empDropdownOpen, setEmpDropdownOpen] = useState(false);
+  const [empSearch, setEmpSearch] = useState('');
   const [newForm, setNewForm] = useState({
     title: '',
     meetingType: 'team',
@@ -90,8 +179,9 @@ export default function ManagerWorkspace() {
     taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
   });
 
-  // Update Task Modal
+  // Update Task Modal & History Modal
   const [taskTarget, setTaskTarget] = useState<{ meeting: any; task: any } | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<{ meeting: any; task: any } | null>(null);
   const [taskForm, setTaskForm] = useState({ status: 'continuing', nextDate: '', discussion: '' });
   const [savingTask, setSavingTask] = useState(false);
 
@@ -117,17 +207,17 @@ export default function ManagerWorkspace() {
       const res = await axios.get('/api/workspace/tasks', { headers: authHeaders() });
       if (res.data?.success) {
         setMeetings(res.data.meetings || []);
-        setReportees(res.data.reportees || []);
-        setUser(res.data.user);
-        if (res.data.defaultMeetLink) {
-          setDefaultMeetLink(res.data.defaultMeetLink);
-          setNewForm((p) => ({
-            ...p,
-            meetLink: res.data.defaultMeetLink,
-            meetingWith: res.data.user?.name || 'Regional Manager',
-            meetingWithEmail: res.data.user?.email || '',
-          }));
-        }
+        setEmployees(res.data.reportees || []);
+        const u = res.data.user;
+        setUser(u);
+        const link = res.data.defaultMeetLink || 'https://meet.google.com/gzo-dhjh-okf';
+        setDefaultMeetLink(link);
+        setNewForm((p) => ({
+          ...p,
+          meetLink: link,
+          assignedTo: u?.name || 'Regional Manager',
+          assignedToEmail: u?.email || '',
+        }));
       }
     } catch (e: any) {
       if (e?.response?.status === 401) setUser(null);
@@ -168,12 +258,19 @@ export default function ManagerWorkspace() {
     setMeetings([]);
   };
 
-  const stats = useMemo(() => ({
-    total: meetings.length,
-    scheduled: meetings.filter((m) => m.status === 'scheduled').length,
-    followUp: meetings.filter((m) => m.status === 'follow_up').length,
-    closed: meetings.filter((m) => m.status === 'closed').length,
-  }), [meetings]);
+  const stats = useMemo(() => {
+    const allTasks = meetings.flatMap((m) =>
+      Array.isArray(m.taskItems) && m.taskItems.length > 0
+        ? m.taskItems
+        : [{ status: m.status === 'closed' ? 'closed' : m.status === 'follow_up' ? 'continuing' : 'scheduled' }]
+    );
+    return {
+      total: allTasks.length,
+      scheduled: allTasks.filter((t) => !t.status || t.status === 'scheduled').length,
+      followUp: allTasks.filter((t) => t.status === 'continuing' || t.status === 'postponed').length,
+      closed: allTasks.filter((t) => t.status === 'closed').length,
+    };
+  }, [meetings]);
 
   const filteredMeetings = useMemo(() => {
     return meetings.filter((m) => {
@@ -183,39 +280,81 @@ export default function ManagerWorkspace() {
       return (
         String(m.title || '').toLowerCase().includes(q) ||
         String(m.assignedTo || '').toLowerCase().includes(q) ||
+        String(m.meetingWith || '').toLowerCase().includes(q) ||
         (m.taskItems || []).some((t: any) => String(t.title || '').toLowerCase().includes(q))
       );
     });
   }, [meetings, statusFilter, searchQuery]);
 
-  const toggleReportee = (r: any) => {
-    const next = selectedIds.includes(r.id) ? selectedIds.filter((x) => x !== r.id) : [...selectedIds, r.id];
-    setSelectedIds(next);
-    const chosen = reportees.filter((x) => next.includes(x.id));
+  const filteredEmployees = useMemo(() => {
+    const q = empSearch.trim().toLowerCase();
+    if (!q) return employees;
+    return employees.filter((e) =>
+      getDisplayName(e).toLowerCase().includes(q) ||
+      String(e.email || '').toLowerCase().includes(q)
+    );
+  }, [employees, empSearch]);
+
+  const applyParticipantIds = (nextIds: string[]) => {
+    setSelectedIds(nextIds);
+    const chosen = employees.filter((x) => nextIds.includes(x.id));
     setNewForm((p) => ({
       ...p,
-      assignedTo: chosen.map((x) => x.name).join(', '),
-      assignedToEmail: chosen.map((x) => x.email).filter(Boolean).join(', '),
+      meetingWith: chosen.map(getDisplayName).filter(Boolean).join(', '),
+      meetingWithEmail: chosen.map((x) => x.email).filter((em) => em && String(em).includes('@')).join(', '),
     }));
+  };
+
+  const toggleEmployee = (emp: any) => {
+    const next = selectedIds.includes(emp.id)
+      ? selectedIds.filter((x) => x !== emp.id)
+      : [...selectedIds, emp.id];
+    applyParticipantIds(next);
+  };
+
+  const toggleSelectAllEmployees = () => {
+    const allFiltered = filteredEmployees.map((e) => e.id);
+    const allSelected = allFiltered.length > 0 && allFiltered.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      applyParticipantIds(selectedIds.filter((id) => !allFiltered.includes(id)));
+    } else {
+      applyParticipantIds(Array.from(new Set([...selectedIds, ...allFiltered])));
+    }
   };
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError('');
-    if (!newForm.title.trim() || !newForm.assignedTo.trim() || !newForm.meetingDate || !newForm.meetingTime) {
-      setCreateError('Please fill Meeting Title, Assigned To, Date, and Time.');
+    const effectiveTitle = newForm.title.trim() || newForm.taskItems.find((t) => t.title.trim())?.title.trim() || '';
+    const effectiveAssignedTo = newForm.assignedTo.trim() || user?.name || 'Regional Manager';
+    const effectiveAssignedEmail = newForm.assignedToEmail.trim() || user?.email || '';
+    const effectiveMeetingWith = newForm.meetingWith.trim() || 'Team';
+
+    if (!effectiveTitle || !newForm.meetingDate || !newForm.meetingTime) {
+      setCreateError('Please fill Meeting Title (or at least 1 Task), Date, and Time.');
       return;
     }
     try {
       setSavingNew(true);
-      const res = await axios.post('/api/workspace/tasks', newForm, { headers: authHeaders() });
+      const res = await axios.post(
+        '/api/workspace/tasks',
+        {
+          ...newForm,
+          title: effectiveTitle,
+          assignedTo: effectiveAssignedTo,
+          assignedToEmail: effectiveAssignedEmail,
+          meetingWith: effectiveMeetingWith,
+        },
+        { headers: authHeaders() }
+      );
       if (res.data?.meeting) setMeetings((p) => [res.data.meeting, ...p]);
       setShowCreateModal(false);
       setSelectedIds([]);
+      setEmpDropdownOpen(false);
       setNewForm({
         title: '', meetingType: 'team', meetingMode: 'Google Meet',
-        assignedTo: '', assignedToEmail: '',
-        meetingWith: user?.name || 'Regional Manager', meetingWithEmail: user?.email || '',
+        assignedTo: user?.name || 'Regional Manager', assignedToEmail: user?.email || '',
+        meetingWith: '', meetingWithEmail: '',
         meetingDate: todayStr, meetingTime: '10:00', meetLink: defaultMeetLink,
         sendInvite: true, taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
       });
@@ -224,6 +363,11 @@ export default function ManagerWorkspace() {
     } finally {
       setSavingNew(false);
     }
+  };
+
+  const openTaskUpdate = (meeting: any, task: any) => {
+    setTaskTarget({ meeting, task });
+    setTaskForm({ status: task.status || 'continuing', nextDate: task.nextDate || '', discussion: '' });
   };
 
   const handleTaskUpdate = async (e: React.FormEvent) => {
@@ -245,6 +389,22 @@ export default function ManagerWorkspace() {
     } finally {
       setSavingTask(false);
     }
+  };
+
+  const handleDeleteTaskItem = async (meetingId: string, taskId: string) => {
+    if (!window.confirm('Delete this task item?')) return;
+    try {
+      const res = await axios.put(
+        `/api/workspace/tasks/${meetingId}`,
+        { action: 'delete_task_item', taskId },
+        { headers: authHeaders() }
+      );
+      if (res.data?.deletedMeeting) {
+        setMeetings((p) => p.filter((m) => m.id !== meetingId));
+      } else if (res.data?.meeting) {
+        setMeetings((p) => p.map((m) => (m.id === meetingId ? res.data.meeting : m)));
+      }
+    } catch {}
   };
 
   const toggleVoice = () => {
@@ -321,21 +481,41 @@ export default function ManagerWorkspace() {
 
   const itemsByDate = useMemo(() => {
     const map: Record<string, any[]> = {};
+    const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-`;
     filteredMeetings.forEach((m) => {
-      if (m.meetingDate) {
-        if (!map[m.meetingDate]) map[m.meetingDate] = [];
-        map[m.meetingDate].push({ type: 'meeting', meeting: m });
-      }
-      (m.taskItems || []).forEach((t: any) => {
-        const dt = t.nextDate || t.followUpDate;
+      const tasks = m.taskItems || [];
+      let hasTaskOnMeetingDate = false;
+      tasks.forEach((t: any) => {
+        const dt = t.nextDate || t.followUpDate || m.meetingDate;
+        if (dt === m.meetingDate) hasTaskOnMeetingDate = true;
         if (dt) {
           if (!map[dt]) map[dt] = [];
           map[dt].push({ type: 'task', meeting: m, task: t });
+
+          const freq = String(t.frequency || '').toLowerCase();
+          if (freq.includes('weekly')) {
+            const stepDays = freq.includes('bi-weekly') ? 14 : 7;
+            const base = new Date(`${dt}T00:00:00`);
+            if (!isNaN(base.getTime())) {
+              for (let k = 1; k <= 5; k++) {
+                const next = new Date(base.getTime() + k * stepDays * 86400000);
+                const nextStr = toYYYYMMDD(next.getFullYear(), next.getMonth(), next.getDate());
+                if (nextStr.startsWith(monthPrefix) && nextStr !== dt) {
+                  if (!map[nextStr]) map[nextStr] = [];
+                  map[nextStr].push({ type: 'task', meeting: m, task: t });
+                }
+              }
+            }
+          }
         }
       });
+      if (m.meetingDate && !hasTaskOnMeetingDate) {
+        if (!map[m.meetingDate]) map[m.meetingDate] = [];
+        map[m.meetingDate].push({ type: 'meeting', meeting: m });
+      }
     });
     return map;
-  }, [filteredMeetings]);
+  }, [filteredMeetings, calYear, calMonth]);
 
   if (authChecking) {
     return <div style={{ minHeight: '100vh', background: '#0f172a', color: '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Loading Regional Workspace...</div>;
@@ -343,7 +523,7 @@ export default function ManagerWorkspace() {
 
   if (!user) {
     return (
-      <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', fontFamily: 'system-ui, sans-serif' }}>
+      <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', fontFamily: 'Inter, system-ui, sans-serif' }}>
         <div style={{ ...cardStyle, width: '100%', maxWidth: '380px', padding: '24px' }}>
           <div style={{ textAlign: 'center', marginBottom: '18px' }}>
             <div style={{ display: 'inline-flex', padding: '10px', borderRadius: '10px', background: 'rgba(16,185,129,0.15)', color: '#34d399', marginBottom: '8px' }}>
@@ -351,7 +531,7 @@ export default function ManagerWorkspace() {
             </div>
             <h1 style={{ margin: 0, fontSize: '18px' }}>Emyris Regional Workspace</h1>
             <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#94a3b8' }}>
-              Senior / Regional Manager Portal • Assignments auto-marked to Admin
+              Senior / Regional Manager Portal • Auto-Marked to Admin
             </p>
           </div>
           {loginError && <div style={{ background: 'rgba(127,29,29,0.5)', border: '1px solid #b91c1c', color: '#fecaca', padding: '8px 10px', borderRadius: '8px', fontSize: '12px', marginBottom: '12px' }}>{loginError}</div>}
@@ -376,13 +556,13 @@ export default function ManagerWorkspace() {
   const dayEntries = itemsByDate[selectedDate] || [];
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f172a', color: '#e2e8f0', padding: '14px', fontFamily: 'system-ui, sans-serif' }}>
-      <div style={{ maxWidth: '1240px', margin: '0 auto', display: 'grid', gap: '14px' }}>
+    <div style={isFullScreen ? { position: 'fixed', inset: 0, zIndex: 50, background: '#0f172a', color: '#e2e8f0', padding: '14px', overflowY: 'auto', fontFamily: 'Inter, system-ui, sans-serif' } : { minHeight: '100vh', background: '#0f172a', color: '#e2e8f0', padding: '14px', fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <div style={{ maxWidth: isFullScreen ? '100%' : '1280px', margin: '0 auto', display: 'grid', gap: '12px' }}>
         {/* Top Bar */}
         <div style={{ ...cardStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <h1 style={{ margin: 0, fontSize: '18px', color: '#fff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <h1 style={{ margin: 0, fontSize: '17px', color: '#fff', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Video size={18} color="#fbbf24" /> Regional Workspace
               </h1>
               <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', border: '1px solid rgba(16,185,129,0.4)' }}>
@@ -392,25 +572,28 @@ export default function ManagerWorkspace() {
                 <ShieldCheck size={11} /> Auto-Marked to Admin
               </span>
             </div>
-            <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#94a3b8' }}>
-              Signed in as <strong style={{ color: '#fff' }}>{user.name}</strong> • Conduct regional meetings &amp; assign tasks
+            <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#94a3b8' }}>
+              Signed in as <strong style={{ color: '#fff' }}>{user.name}</strong> ({user.email})
             </p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <button onClick={() => setActiveView('calendar')} style={{ padding: '7px 11px', borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', border: activeView === 'calendar' ? '1px solid #fbbf24' : '1px solid #334155', background: activeView === 'calendar' ? 'rgba(245,158,11,0.15)' : '#0f172a', color: activeView === 'calendar' ? '#fcd34d' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Calendar size={13} /> Calendar Flow
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <button onClick={() => setActiveView('calendar')} style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', border: activeView === 'calendar' ? '1px solid #fbbf24' : '1px solid #334155', background: activeView === 'calendar' ? 'rgba(245,158,11,0.15)' : '#0f172a', color: activeView === 'calendar' ? '#fcd34d' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              <Calendar size={12} /> Calendar Flow
             </button>
-            <button onClick={() => setActiveView('sheet')} style={{ padding: '7px 11px', borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', border: activeView === 'sheet' ? '1px solid #fbbf24' : '1px solid #334155', background: activeView === 'sheet' ? 'rgba(245,158,11,0.15)' : '#0f172a', color: activeView === 'sheet' ? '#fcd34d' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Table2 size={13} /> Task Flow Sheet
+            <button onClick={() => setActiveView('sheet')} style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', border: activeView === 'sheet' ? '1px solid #fbbf24' : '1px solid #334155', background: activeView === 'sheet' ? 'rgba(245,158,11,0.15)' : '#0f172a', color: activeView === 'sheet' ? '#fcd34d' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              <Table2 size={12} /> Task Flow Sheet
             </button>
-            <button onClick={() => setActiveView('meetings')} style={{ padding: '7px 11px', borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', border: activeView === 'meetings' ? '1px solid #fbbf24' : '1px solid #334155', background: activeView === 'meetings' ? 'rgba(245,158,11,0.15)' : '#0f172a', color: activeView === 'meetings' ? '#fcd34d' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <LayoutList size={13} /> Meeting Cards ({meetings.length})
+            <button onClick={() => setActiveView('meetings')} style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', border: activeView === 'meetings' ? '1px solid #fbbf24' : '1px solid #334155', background: activeView === 'meetings' ? 'rgba(245,158,11,0.15)' : '#0f172a', color: activeView === 'meetings' ? '#fcd34d' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              <LayoutList size={12} /> Meeting Cards ({meetings.length})
             </button>
-            <button onClick={() => { setCreateError(''); setShowCreateModal(true); }} style={{ padding: '7px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', border: 'none', background: '#059669', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Plus size={14} /> Schedule / Assign
+            <button onClick={() => { setCreateError(''); setShowCreateModal(true); }} style={{ padding: '6px 11px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', border: 'none', background: '#059669', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              <Plus size={13} /> Schedule / Assign
             </button>
-            <button onClick={handleLogout} style={{ padding: '7px 10px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer', border: '1px solid #7f1d1d', background: 'rgba(127,29,29,0.35)', color: '#fecaca', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <LogOut size={13} /> Sign Out
+            <button onClick={() => setIsFullScreen((f) => !f)} style={{ padding: '6px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 600, cursor: 'pointer', border: '1px solid #334155', background: '#0f172a', color: '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              {isFullScreen ? <><Minimize2 size={12} /> Exit Full</> : <><Maximize2 size={12} /> Full Screen</>}
+            </button>
+            <button onClick={handleLogout} style={{ padding: '6px 9px', borderRadius: '8px', fontSize: '11px', cursor: 'pointer', border: '1px solid #7f1d1d', background: 'rgba(127,29,29,0.35)', color: '#fecaca', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              <LogOut size={12} /> Sign Out
             </button>
           </div>
         </div>
@@ -418,12 +601,12 @@ export default function ManagerWorkspace() {
         {/* Summary Cards */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
           {[
-            { label: 'TOTAL REGIONAL', val: stats.total, color: '#fff' },
+            { label: 'TOTAL TASKS', val: stats.total, color: '#fff' },
             { label: 'SCHEDULED', val: stats.scheduled, color: '#7dd3fc' },
-            { label: 'CONTINUING', val: stats.followUp, color: '#fcd34d' },
-            { label: 'CLOSED', val: stats.closed, color: '#6ee7b7' },
+            { label: 'CONTINUING / FOLLOW-UP', val: stats.followUp, color: '#fcd34d' },
+            { label: 'GOAL ACHIEVED (CLOSED)', val: stats.closed, color: '#6ee7b7' },
           ].map((s) => (
-            <div key={s.label} style={{ ...cardStyle, padding: '12px 14px' }}>
+            <div key={s.label} style={{ ...cardStyle, padding: '11px 14px' }}>
               <div style={{ fontSize: '10px', fontWeight: 700, color: '#94a3b8' }}>{s.label}</div>
               <div style={{ fontSize: '20px', fontWeight: 800, color: s.color, marginTop: '2px' }}>{s.val}</div>
             </div>
@@ -447,7 +630,7 @@ export default function ManagerWorkspace() {
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
             <div style={{ position: 'relative' }}>
               <Search size={13} style={{ position: 'absolute', left: '8px', top: '9px', color: '#94a3b8' }} />
-              <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search regional task..." style={{ ...inputStyle, paddingLeft: '26px', width: '200px' }} />
+              <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search task, participant..." style={{ ...inputStyle, paddingLeft: '26px', width: '210px' }} />
             </div>
             <button onClick={loadData} style={{ background: '#0f172a', border: '1px solid #334155', color: '#cbd5e1', padding: '7px', borderRadius: '8px', cursor: 'pointer' }}><RefreshCw size={13} /></button>
           </div>
@@ -486,7 +669,7 @@ export default function ManagerWorkspace() {
 
             <div style={cardStyle}>
               <div style={{ fontSize: '10px', fontWeight: 700, color: '#fbbf24' }}>DAY FLOW SCREEN</div>
-              <h3 style={{ margin: '2px 0 4px', fontSize: '14px', color: '#fff' }}>{selectedDate}</h3>
+              <h3 style={{ margin: '2px 0 4px', fontSize: '14px', color: '#fff' }}>{formatDDMMYYYY(selectedDate)}</h3>
               <p style={{ margin: '0 0 10px', fontSize: '11px', color: '#94a3b8' }}>{dayEntries.length} regional item(s)</p>
               <div style={{ display: 'grid', gap: '8px', maxHeight: '320px', overflowY: 'auto' }}>
                 {dayEntries.length === 0 ? (
@@ -497,14 +680,17 @@ export default function ManagerWorkspace() {
                       <span>{e.task ? e.task.title : e.meeting.title}</span>
                       <span style={{ color: '#fcd34d' }}>{e.meeting.meetingTime}</span>
                     </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '3px' }}>Assigned: {e.meeting.assignedTo}</div>
-                    <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                    <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '3px' }}>
+                      {e.meeting.assignedTo} {e.meeting.meetingWith ? `(${e.meeting.meetingWith})` : ''}
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
                       {e.task && e.task.status !== 'closed' && (
-                        <button onClick={() => { setTaskTarget({ meeting: e.meeting, task: e.task }); setTaskForm({ status: e.task.status || 'continuing', nextDate: e.task.nextDate || '', discussion: e.task.discussion || '' }); }} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, cursor: 'pointer' }}>Update Task</button>
+                        <button onClick={() => openTaskUpdate(e.meeting, e.task)} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, cursor: 'pointer' }}>Update Task</button>
                       )}
                       {e.meeting.meetLink && (
                         <a href={e.meeting.meetLink} target="_blank" rel="noreferrer" style={{ background: '#059669', color: '#fff', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, textDecoration: 'none' }}>Join Meet</a>
                       )}
+                      <a href={buildGoogleCalendarUrl(e.meeting)} target="_blank" rel="noreferrer" style={{ background: '#1e293b', color: '#cbd5e1', border: '1px solid #475569', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 600, textDecoration: 'none' }}>Google Calendar</a>
                     </div>
                   </div>
                 ))}
@@ -517,48 +703,61 @@ export default function ManagerWorkspace() {
               <thead>
                 <tr style={{ background: '#0f172a', color: '#94a3b8', fontSize: '10px', textTransform: 'uppercase' }}>
                   <th style={{ padding: '10px' }}>#</th>
-                  <th style={{ padding: '10px' }}>Meeting / Assignee</th>
+                  <th style={{ padding: '10px' }}>Assignment / Employee</th>
                   <th style={{ padding: '10px' }}>Task</th>
-                  <th style={{ padding: '10px' }}>Due Date</th>
+                  <th style={{ padding: '10px' }}>Follow Up Dt</th>
+                  <th style={{ padding: '10px' }}>Freq</th>
                   <th style={{ padding: '10px' }}>Status</th>
+                  <th style={{ padding: '10px' }}>Next Dt &amp; Discussion History</th>
                   <th style={{ padding: '10px' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredMeetings.flatMap((m) => (m.taskItems || []).map((t: any, i: number) => {
                   const st = getBadgeStyle(t.status);
+                  const entries = getTaskHistoryEntries(m, t);
                   return (
                     <tr key={t.id} style={{ borderTop: '1px solid #334155' }}>
                       <td style={{ padding: '10px', color: '#94a3b8' }}>{i + 1}</td>
                       <td style={{ padding: '10px' }}>
                         <div style={{ fontWeight: 700, color: '#fff' }}>{m.title}</div>
                         <div style={{ fontSize: '11px', color: '#94a3b8' }}>{m.assignedTo}</div>
+                        {(m.meetingWith || m.meetingWithEmail) && (
+                          <div style={{ maxWidth: '220px', maxHeight: '36px', overflowY: 'auto', fontSize: '10px', color: '#6ee7b7', marginTop: '2px' }}>
+                            ({m.meetingWith || m.meetingWithEmail})
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '10px' }}>{t.title}</td>
-                      <td style={{ padding: '10px', color: '#fcd34d' }}>
-                        {(() => {
-                          const entries = Array.isArray(t.history) && t.history.length > 0
-                            ? t.history
-                            : (t.nextDate || t.discussion ? [{ id: 'latest', date: t.nextDate || t.followUpDate, discussion: t.discussion }] : [{ id: 'due', date: t.followUpDate, discussion: '' }]);
-                          return (
-                            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', maxWidth: '300px', paddingBottom: '2px' }}>
+                      <td style={{ padding: '10px', color: '#cbd5e1' }}>{formatDDMMYYYY(t.followUpDate)}</td>
+                      <td style={{ padding: '10px', color: '#94a3b8' }}>{t.frequency || '-'}</td>
+                      <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
+                      <td style={{ padding: '10px' }}>
+                        {entries.length === 0 ? <span style={{ color: '#64748b' }}>-</span> : (
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', maxWidth: '280px', paddingBottom: '2px' }}>
                               {entries.map((h: any, hIdx: number) => (
-                                <div key={h.id || hIdx} style={{ flexShrink: 0, minWidth: '120px', maxWidth: '180px', background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', padding: '4px 7px' }}>
-                                  <div style={{ fontSize: '10px', fontWeight: 700, color: '#fcd34d' }}>{h.date}</div>
+                                <div key={h.id || hIdx} style={{ flexShrink: 0, minWidth: '125px', maxWidth: '185px', background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', padding: '4px 7px' }}>
+                                  <div style={{ fontSize: '10px', fontWeight: 700, color: '#fcd34d' }}>{formatDDMMYYYY(h.date)}</div>
                                   {h.discussion && <div style={{ fontSize: '11px', color: '#e2e8f0', marginTop: '2px' }}>{h.discussion}</div>}
                                 </div>
                               ))}
                             </div>
-                          );
-                        })()}
-                      </td>
-                      <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
-                      <td style={{ padding: '10px' }}>
-                        {t.status !== 'closed' ? (
-                          <button onClick={() => { setTaskTarget({ meeting: m, task: t }); setTaskForm({ status: t.status || 'continuing', nextDate: t.nextDate || '', discussion: t.discussion || '' }); }} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
-                        ) : (
-                          <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
+                            <button onClick={() => setHistoryTarget({ meeting: m, task: t })} style={{ background: '#0f172a', border: '1px solid #475569', color: '#7dd3fc', borderRadius: '5px', padding: '3px 7px', fontSize: '10px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                              <History size={11} /> {entries.length}
+                            </button>
+                          </div>
                         )}
+                      </td>
+                      <td style={{ padding: '10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {t.status !== 'closed' ? (
+                            <button onClick={() => openTaskUpdate(m, t)} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
+                          ) : (
+                            <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
+                          )}
+                          <button onClick={() => handleDeleteTaskItem(m.id, t.id)} style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: '2px' }}><Trash2 size={13} /></button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -574,12 +773,14 @@ export default function ManagerWorkspace() {
                   <div>
                     <h3 style={{ margin: 0, fontSize: '15px', color: '#fff' }}>{m.title}</h3>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                      <span>Assigned To: <strong style={{ color: '#e2e8f0' }}>{m.assignedTo}</strong></span>
-                      <span style={{ color: '#fcd34d' }}><Calendar size={11} style={{ verticalAlign: 'middle' }} /> {m.meetingDate}</span>
+                      <span>By: <strong style={{ color: '#e2e8f0' }}>{m.assignedTo}</strong></span>
+                      {m.meetingWith && <span>Participants: <strong style={{ color: '#6ee7b7' }}>{m.meetingWith}</strong></span>}
+                      <span style={{ color: '#fcd34d' }}><Calendar size={11} style={{ verticalAlign: 'middle' }} /> {formatDDMMYYYY(m.meetingDate)}</span>
                       <span style={{ color: '#fcd34d' }}><Clock size={11} style={{ verticalAlign: 'middle' }} /> {m.meetingTime}</span>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <a href={buildGoogleCalendarUrl(m)} target="_blank" rel="noreferrer" style={{ background: '#0f172a', color: '#cbd5e1', border: '1px solid #475569', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Calendar size={12} /> Google Calendar</a>
                     {m.meetLink && <a href={m.meetLink} target="_blank" rel="noreferrer" style={{ background: '#059669', color: '#fff', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><ExternalLink size={12} /> Join Meet</a>}
                     <button onClick={() => { setNotesTarget(m); setNotesRaw(''); setNotesSummary(''); setNotesActionItems([]); setNotesError(''); }} style={{ background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', border: '1px solid rgba(16,185,129,0.45)', padding: '5px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><FileText size={12} /> Notes &amp; Actions</button>
                   </div>
@@ -587,18 +788,28 @@ export default function ManagerWorkspace() {
                 <div style={{ display: 'grid', gap: '6px' }}>
                   {(m.taskItems || []).map((t: any, i: number) => {
                     const st = getBadgeStyle(t.status);
+                    const entries = getTaskHistoryEntries(m, t);
                     return (
-                      <div key={t.id} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '8px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', fontSize: '12px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ color: '#64748b' }}>{i + 1}.</span>
-                          <span style={{ color: '#fff', fontWeight: 600 }}>{t.title}</span>
-                          <span style={{ padding: '2px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span>
+                      <div key={t.id} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '8px 10px', display: 'grid', gap: '6px', fontSize: '12px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ color: '#64748b' }}>{i + 1}.</span>
+                            <span style={{ color: '#fff', fontWeight: 600 }}>{t.title}</span>
+                            <span style={{ padding: '2px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            {entries.length > 0 && (
+                              <button onClick={() => setHistoryTarget({ meeting: m, task: t })} style={{ background: 'none', border: 'none', color: '#7dd3fc', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                <History size={11} /> History ({entries.length})
+                              </button>
+                            )}
+                            {t.status !== 'closed' ? (
+                              <button onClick={() => openTaskUpdate(m, t)} style={{ background: 'none', border: 'none', color: '#fcd34d', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
+                            ) : (
+                              <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
+                            )}
+                          </div>
                         </div>
-                        {t.status !== 'closed' ? (
-                          <button onClick={() => { setTaskTarget({ meeting: m, task: t }); setTaskForm({ status: t.status || 'continuing', nextDate: t.nextDate || '', discussion: t.discussion || '' }); }} style={{ background: 'none', border: 'none', color: '#fcd34d', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
-                        ) : (
-                          <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
-                        )}
                       </div>
                     );
                   })}
@@ -612,8 +823,8 @@ export default function ManagerWorkspace() {
       {/* CREATE REGIONAL MEETING MODAL */}
       {showCreateModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
-          <div style={{ ...cardStyle, width: '100%', maxWidth: '640px', margin: 'auto', padding: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #334155', paddingBottom: '10px', marginBottom: '14px' }}>
+          <div style={{ ...cardStyle, width: '100%', maxWidth: '640px', margin: '12px auto', maxHeight: '90vh', overflowY: 'auto', padding: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #334155', paddingBottom: '10px', marginBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', color: '#fff' }}>Schedule Regional Meeting &amp; Assign Tasks</h3>
               <button onClick={() => setShowCreateModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><X size={18} /></button>
             </div>
@@ -623,29 +834,49 @@ export default function ManagerWorkspace() {
                 <input value={newForm.title} onChange={(e) => setNewForm({ ...newForm, title: e.target.value })} placeholder="e.g. Regional Review & Collection Follow-up" style={{ ...inputStyle, marginTop: '4px' }} />
               </div>
 
-              {reportees.length > 0 && (
-                <div>
-                  <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 700 }}>SELECT REGIONAL TEAM MEMBERS ({reportees.length})</label>
-                  <div style={{ maxHeight: '110px', overflowY: 'auto', background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '6px', marginTop: '4px', display: 'grid', gap: '4px' }}>
-                    {reportees.map((r) => (
-                      <label key={r.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', cursor: 'pointer' }}>
-                        <input type="checkbox" checked={selectedIds.includes(r.id)} onChange={() => toggleReportee(r)} />
-                        <span style={{ color: '#fff' }}>{r.name}</span>
-                        <span style={{ color: '#64748b', fontSize: '11px' }}>{r.email}</span>
+              {/* Auto-filled Assigned By from Manager Login */}
+              <div style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', fontSize: '12px' }}>
+                <span><strong style={{ color: '#94a3b8', fontSize: '10px' }}>ASSIGNED BY:</strong> <strong style={{ color: '#fff' }}>{newForm.assignedTo || user.name}</strong></span>
+                <span style={{ color: '#6ee7b7', fontFamily: 'monospace', fontSize: '11px' }}>{newForm.assignedToEmail || user.email}</span>
+              </div>
+
+              {/* All Active Employees Dropdown (Individual or Select All) */}
+              <div style={{ position: 'relative' }}>
+                <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 700 }}>SELECT PARTICIPANTS / EMPLOYEES (INDIVIDUAL OR ALL — {employees.length})</label>
+                <button type="button" onClick={() => setEmpDropdownOpen(!empDropdownOpen)} style={{ ...inputStyle, marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', textAlign: 'left' }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {selectedIds.length > 0 ? `${selectedIds.length} selected: ${newForm.meetingWith}` : 'Tick individual employees or Select All...'}
+                  </span>
+                  <Users size={14} color="#94a3b8" />
+                </button>
+                {empDropdownOpen && (
+                  <div style={{ position: 'absolute', zIndex: 30, width: '100%', marginTop: '4px', background: '#020617', border: '1px solid #475569', borderRadius: '8px', padding: '8px', maxHeight: '200px', overflowY: 'auto', boxShadow: '0 10px 25px rgba(0,0,0,0.6)' }}>
+                    <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
+                      <input value={empSearch} onChange={(e) => setEmpSearch(e.target.value)} placeholder="Search employee..." style={{ ...inputStyle, flex: 1, padding: '5px 8px' }} />
+                      <button type="button" onClick={toggleSelectAllEmployees} style={{ background: '#1e293b', border: '1px solid #475569', color: '#fcd34d', borderRadius: '6px', padding: '4px 8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
+                        {filteredEmployees.length > 0 && filteredEmployees.every((e) => selectedIds.includes(e.id)) ? 'Clear All' : 'Select All'}
+                      </button>
+                      <button type="button" onClick={() => setEmpDropdownOpen(false)} style={{ background: '#059669', border: 'none', color: '#fff', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Done</button>
+                    </div>
+                    {filteredEmployees.map((emp) => (
+                      <label key={emp.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 6px', fontSize: '12px', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={selectedIds.includes(emp.id)} onChange={() => toggleEmployee(emp)} />
+                        <span style={{ color: '#fff', fontWeight: 600 }}>{getDisplayName(emp)}</span>
+                        <span style={{ color: '#94a3b8', fontSize: '11px' }}>{emp.email}</span>
                       </label>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 <div>
-                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>ASSIGNED TO *</label>
-                  <input value={newForm.assignedTo} onChange={(e) => setNewForm({ ...newForm, assignedTo: e.target.value })} style={{ ...inputStyle, marginTop: '4px' }} />
+                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>PARTICIPANT NAME(S)</label>
+                  <input value={newForm.meetingWith} onChange={(e) => setNewForm({ ...newForm, meetingWith: e.target.value })} placeholder="Auto-filled participants..." style={{ ...inputStyle, marginTop: '4px' }} />
                 </div>
                 <div>
-                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>ASSIGNEE EMAIL(S)</label>
-                  <input value={newForm.assignedToEmail} onChange={(e) => setNewForm({ ...newForm, assignedToEmail: e.target.value })} style={{ ...inputStyle, marginTop: '4px' }} />
+                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>PARTICIPANT EMAIL(S)</label>
+                  <input value={newForm.meetingWithEmail} onChange={(e) => setNewForm({ ...newForm, meetingWithEmail: e.target.value })} placeholder="Auto-filled emails..." style={{ ...inputStyle, marginTop: '4px' }} />
                 </div>
                 <div>
                   <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>DATE *</label>
@@ -663,11 +894,17 @@ export default function ManagerWorkspace() {
                   <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: [...newForm.taskItems, { title: '', followUpDate: newForm.meetingDate, frequency: '' }] })} style={{ background: 'none', border: 'none', color: '#34d399', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>+ Add Task Row</button>
                 </div>
                 {newForm.taskItems.map((item, idx) => (
-                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '20px 1fr 120px 80px', gap: '6px', alignItems: 'center' }}>
+                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '20px 1fr 120px 95px', gap: '6px', alignItems: 'center' }}>
                     <span style={{ fontSize: '11px', color: '#94a3b8' }}>{idx + 1}.</span>
                     <input value={item.title} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].title = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} placeholder="Task description..." style={inputStyle} />
                     <input type="date" value={item.followUpDate} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].followUpDate = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} style={inputStyle} />
-                    <input value={item.frequency} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].frequency = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} placeholder="Weekly" style={inputStyle} />
+                    <select value={item.frequency} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].frequency = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} style={inputStyle}>
+                      <option value="">Once</option>
+                      <option value="Daily">Daily</option>
+                      <option value="Weekly">Weekly</option>
+                      <option value="Bi-Weekly">Bi-Weekly</option>
+                      <option value="Monthly">Monthly</option>
+                    </select>
                   </div>
                 ))}
               </div>
@@ -703,12 +940,12 @@ export default function ManagerWorkspace() {
             </div>
             <form onSubmit={handleTaskUpdate} style={{ display: 'grid', gap: '10px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                {[{ k: 'continuing', l: 'Continuing' }, { k: 'postponed', l: 'Postponed' }, { k: 'closed', l: 'Closed' }].map((o) => (
+                {[{ k: 'continuing', l: 'Continuing' }, { k: 'postponed', l: 'Postponed' }, { k: 'closed', l: 'Complete & Closed' }].map((o) => (
                   <button key={o.k} type="button" onClick={() => setTaskForm({ ...taskForm, status: o.k })} style={{ padding: '7px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', border: taskForm.status === o.k ? '1px solid #10b981' : '1px solid #334155', background: taskForm.status === o.k ? 'rgba(16,185,129,0.2)' : '#0f172a', color: '#fff' }}>{o.l}</button>
                 ))}
               </div>
               <input type="date" value={taskForm.nextDate} onChange={(e) => setTaskForm({ ...taskForm, nextDate: e.target.value })} style={inputStyle} />
-              <textarea rows={3} value={taskForm.discussion} onChange={(e) => setTaskForm({ ...taskForm, discussion: e.target.value })} placeholder="Update note..." style={inputStyle} />
+              <textarea rows={3} value={taskForm.discussion} onChange={(e) => setTaskForm({ ...taskForm, discussion: e.target.value })} placeholder="New discussion / accomplishment note..." style={inputStyle} />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                 <button type="button" onClick={() => setTaskTarget(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
                 <button type="submit" disabled={savingTask} style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: '8px', padding: '8px 14px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{savingTask ? 'Saving...' : 'Save Update'}</button>
@@ -718,10 +955,45 @@ export default function ManagerWorkspace() {
         </div>
       )}
 
+      {/* VERTICAL TASK ACTIVITY HISTORY MODAL */}
+      {historyTarget && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
+          <div style={{ ...cardStyle, width: '100%', maxWidth: '500px', margin: '12px auto', maxHeight: '88vh', overflowY: 'auto', padding: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #334155', paddingBottom: '8px', marginBottom: '12px' }}>
+              <div>
+                <div style={{ fontSize: '10px', fontWeight: 700, color: '#38bdf8', textTransform: 'uppercase' }}>Complete Task Activity &amp; Discussion Log</div>
+                <strong style={{ color: '#fff', fontSize: '14px' }}>{historyTarget.task.title}</strong>
+              </div>
+              <button onClick={() => setHistoryTarget(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><X size={16} /></button>
+            </div>
+            <div style={{ display: 'grid', gap: '8px' }}>
+              {getTaskHistoryEntries(historyTarget.meeting, historyTarget.task).map((h: any, idx: number) => {
+                const st = getBadgeStyle(h.status || 'continuing');
+                return (
+                  <div key={h.id || idx} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#fcd34d' }}>#{idx + 1} • {formatDDMMYYYY(h.date)}</span>
+                      <span style={{ padding: '2px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#e2e8f0', whiteSpace: 'pre-line' }}>{h.discussion || 'Status updated'}</div>
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px', borderTop: '1px solid #334155', paddingTop: '10px' }}>
+              {historyTarget.task.status !== 'closed' && (
+                <button onClick={() => { const t = historyTarget; setHistoryTarget(null); openTaskUpdate(t.meeting, t.task); }} style={{ background: '#f59e0b', color: '#0f172a', border: 'none', borderRadius: '6px', padding: '6px 12px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>+ Add New Update</button>
+              )}
+              <button onClick={() => setHistoryTarget(null)} style={{ background: '#334155', color: '#fff', border: 'none', borderRadius: '6px', padding: '6px 12px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* NOTES & ACTION ITEMS MODAL */}
       {notesTarget && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
-          <div style={{ ...cardStyle, width: '100%', maxWidth: '580px', margin: 'auto', padding: '18px' }}>
+          <div style={{ ...cardStyle, width: '100%', maxWidth: '580px', margin: '12px auto', maxHeight: '88vh', overflowY: 'auto', padding: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #334155', paddingBottom: '8px', marginBottom: '10px' }}>
               <strong style={{ color: '#fff', fontSize: '14px' }}>Notes &amp; Action Extractor — {notesTarget.title}</strong>
               <button onClick={() => setNotesTarget(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><X size={16} /></button>

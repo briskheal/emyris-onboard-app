@@ -81,20 +81,16 @@ async function resolveManagerReportees(manager) {
 
   for (const u of xlUsers) {
     const st = String(u.status || '').toLowerCase();
-    if (st === 'deactivated' || st === 'inactive' || st === 'blocked' || u.isLocked) continue;
-    if (manager.role === 'admin' || matchesManager(u.reportingManager || u.managerName, u.hq || u.headquarter, u.state)) {
-      addPerson(u);
-    }
+    if (st === 'deactivated' || st === 'de-activated' || st === 'inactive' || st === 'blocked' || u.isLocked) continue;
+    addPerson(u);
   }
 
   for (const a of applicants) {
-    if (a.canLogin === false) continue;
-    if (manager.role === 'admin' || matchesManager(a.reportingManager, a.headquarter, a.state)) {
-      addPerson(a);
-    }
+    if (a.canLogin === false || String(a.status || '').toLowerCase() === 'rejected') continue;
+    addPerson(a);
   }
 
-  return Array.from(byEmail.values());
+  return Array.from(byEmail.values()).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 }
 
 // POST /api/workspace/login
@@ -347,6 +343,16 @@ router.put('/tasks/:id', async (req, res) => {
     const serialized = serializeWorkspaceTask(row);
     const markedTo = Array.from(new Set(['Admin', ...(Array.isArray(body.markedTo) ? body.markedTo : serialized.markedTo)]));
     const actorName = user.name || 'Manager';
+
+    if (body.action === 'delete_task_item') {
+      const updatedTasks = serialized.taskItems.filter((t) => t.id !== body.taskId);
+      if (updatedTasks.length === 0) {
+        await row.destroy();
+        return res.json({ success: true, deletedMeeting: true, meetingId: row._id });
+      }
+      await row.update({ taskItems: JSON.stringify(updatedTasks) });
+      return res.json({ success: true, meeting: serializeWorkspaceTask(row) });
+    }
 
     if (body.action === 'update_task_item') {
       const nextStatus = body.status || 'continuing';
