@@ -1488,6 +1488,62 @@ function injectReactWorkspaceSidebarTab() {
     if (!assignedTestsBtn || !assignedTestsBtn.parentElement) return;
 
     const sidebar = assignedTestsBtn.parentElement;
+    const asideEl = sidebar.closest('aside');
+    if (asideEl && !document.getElementById('empWsSidebarCollapseBtn')) {
+        asideEl.style.position = 'relative';
+        asideEl.style.overflow = 'visible';
+        asideEl.style.transition = 'width 0.25s ease, min-width 0.25s ease, padding 0.25s ease';
+        const origWidth = asideEl.style.width || '';
+        const origMinWidth = asideEl.style.minWidth || '';
+        const origPadding = asideEl.style.padding || '';
+
+        const collapseBtn = document.createElement('button');
+        collapseBtn.id = 'empWsSidebarCollapseBtn';
+        collapseBtn.type = 'button';
+        collapseBtn.title = 'Collapse / Expand sidebar';
+        collapseBtn.innerHTML = '‹';
+        collapseBtn.style.cssText = 'position:absolute;right:-12px;top:20px;width:24px;height:24px;border-radius:999px;background:#1e293b;border:1px solid #475569;color:#e2e8f0;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:50;box-shadow:0 2px 8px rgba(0,0,0,0.45);padding:0;';
+
+        collapseBtn.addEventListener('click', () => {
+            const collapsed = asideEl.dataset.wsCollapsed === '1';
+            if (!collapsed) {
+                asideEl.dataset.wsCollapsed = '1';
+                asideEl.style.width = '64px';
+                asideEl.style.minWidth = '64px';
+                asideEl.style.padding = '14px 8px';
+                collapseBtn.innerHTML = '›';
+                asideEl.querySelectorAll('h2, p').forEach((el) => { el.style.display = 'none'; });
+                asideEl.querySelectorAll('nav button, > button').forEach((b) => {
+                    if (b.id === 'empWsSidebarCollapseBtn') return;
+                    b.style.justifyContent = 'center';
+                    b.style.padding = '10px 6px';
+                    b.querySelectorAll('span').forEach((s) => { s.style.display = 'none'; });
+                });
+            } else {
+                delete asideEl.dataset.wsCollapsed;
+                asideEl.style.width = origWidth;
+                asideEl.style.minWidth = origMinWidth;
+                asideEl.style.padding = origPadding;
+                collapseBtn.innerHTML = '‹';
+                asideEl.querySelectorAll('h2, p').forEach((el) => { el.style.display = ''; });
+                asideEl.querySelectorAll('nav button, > button').forEach((b) => {
+                    if (b.id === 'empWsSidebarCollapseBtn') return;
+                    b.style.justifyContent = 'flex-start';
+                    b.style.padding = '10px 14px';
+                    b.querySelectorAll('span').forEach((s) => {
+                        if (s.id === 'empWsBadgeCount') {
+                            s.style.display = Number(s.textContent || '0') > 0 ? 'inline-block' : 'none';
+                        } else {
+                            s.style.display = '';
+                        }
+                    });
+                });
+            }
+        });
+
+        asideEl.appendChild(collapseBtn);
+    }
+
     if (document.getElementById('empWsSidebarBtn')) return;
 
     // Main content column: <main> -> <div style={styles.dashboardContainer}>
