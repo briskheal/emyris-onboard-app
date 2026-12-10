@@ -1966,6 +1966,7 @@ function injectReactWorkspaceSidebarTab() {
             .emp-ws-mobile-bar { display: none; }
             .emp-ws-desktop-tip { display: none; }
             @media (max-width: 768px) {
+                #empWsSidebarCollapseBtn { display: none !important; }
                 .emp-ws-desktop-table { display: none !important; }
                 .emp-ws-mobile-cards { display: grid !important; }
                 .emp-ws-mobile-bar { display: flex !important; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: #1e293b; border: 1px solid rgba(16,185,129,0.45); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; }
@@ -2079,6 +2080,17 @@ function injectReactWorkspaceSidebarTab() {
         const currentMain = root.querySelector('main');
         const targetCol = (currentMain && currentMain.firstElementChild) || contentCol;
         if (!targetCol) return;
+
+        // Close mobile hamburger drawer if open so it doesn't block the view
+        if (asideEl && asideEl.classList.contains('open')) {
+            asideEl.classList.remove('open');
+            const hamburgerBtn = root.querySelector('button[aria-label*="Menu" i], button[aria-label*="menu" i], .mobile-menu-toggle') ||
+                Array.from(root.querySelectorAll('button')).find((b) => b.textContent && (b.textContent.trim() === '☰' || b.textContent.trim() === '✕' || b.textContent.includes('Applicant Portal')));
+            if (hamburgerBtn && window.innerWidth <= 768) {
+                try { hamburgerBtn.click(); } catch {}
+            }
+        }
+        document.getElementById('empWsDesktopTipBanner')?.remove();
 
         // Clear active highlight from other sidebar buttons
         buttons.forEach((b) => {
