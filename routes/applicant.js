@@ -2590,6 +2590,155 @@ router.get('/workspace-tasks', async (req, res) => {
     }
 });
 
+router.get('/workspace-employees', async (req, res) => {
+    try {
+        const { XlUser, Applicant } = require('../db');
+        const { getSavedDefaultMeetLink } = require('../utils/workspaceHelper');
+        const [xlUsers, applicants, defaultMeetLink] = await Promise.all([
+            XlUser ? XlUser.findAll({ raw: true }).catch(() => []) : [],
+            Applicant ? Applicant.find({}).catch(() => []) : [],
+            getSavedDefaultMeetLink()
+        ]);
+
+        const byEmail = new Map();
+        const addPerson = (p) => {
+            const email = String(p.email || '').toLowerCase().trim();
+            const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ').trim();
+            const name = String(p.name || p.fullName || fullName || '').trim() || email || String(p.uid || p.employeeId || p.empCode || '');
+            const key = email || String(p.uid || p.employeeId || p.empCode || p._id || name).toLowerCase();
+            if (!key || byEmail.has(key)) return;
+            byEmail.set(key, {
+                id: String(p.uid || p.employeeId || p.empCode || p._id || key),
+                name,
+                email: p.email || '',
+            });
+        };
+
+        for (const u of xlUsers) {
+            const st = String(u.status || '').toLowerCase();
+            if (st === 'deactivated' || st === 'de-activated' || st === 'inactive' || st === 'blocked' || u.isLocked) continue;
+            addPerson(u);
+        }
+        for (const a of applicants) {
+            if (a.canLogin === false || String(a.status || '').toLowerCase() === 'rejected') continue;
+            addPerson(a);
+        }
+
+        const employees = Array.from(byEmail.values()).sort((a, b) => a.name.localeCompare(b.name));
+        res.json({ success: true, employees, defaultMeetLink });
+    } catch (e) {
+        res.status(500).json({ success: false, employees: [] });
+    }
+});
+
+router.post('/workspace-tasks', async (req, res) => {
+    try {
+        const { XlWorkspaceTask } = require('../db');
+        const { ensureWorkspaceTable, serializeWorkspaceTask, getSavedDefaultMeetLink, sendWorkspaceMail } = require('../utils/workspaceHelper');
+        await ensureWorkspaceTable();
+
+        const body = req.body || {};
+        const title = String(body.title || '').trim() || (Array.isArray(body.taskItems) ? String(body.taskItems.find((t) => t.title && t.title.trim())?.title || '').trim() : '');
+        const assignedTo = String(body.assignedTo || '').trim();
+        const assignedToEmail = String(body.assignedToEmail || '').trim();
+        const meetingWith = String(body.meetingWith || 'Team').trim();
+        const meetingWithEmail = String(body.meetingWithEmail || '').trim();
+        const meetingDate = body.meetingDate || new Date().toISOString().split('T')[0];
+        const meetingTime = body.meetingTime || '10:00';
+        const meetingMode = body.meetingMode || 'Google Meet';
+
+        if (!title || !assignedTo) {
+            return res.status(400).json({ success: false, message: 'Meeting title (or task) and organizer are required.' });
+        }
+
+        const markedTo = ['Admin', 'Manager'];
+        const finalMeetLink = meetingMode === 'Google Meet'
+            ? (String(body.meetLink || '').trim() || await getSavedDefaultMeetLink())
+            : '';
+
+        const rawItems = Array.isArray(body.taskItems) ? body.taskItems.filter((t) => t.title && t.title.trim()) : [];
+        const normalizedTasks = rawItems.length > 0
+            ? rawItems.map((t, idx) => ({
+                id: `task-${Date.now()}-${idx + 1}`,
+                title: t.title.trim(),
+                followUpDate: t.followUpDate || meetingDate,
+                frequency: String(t.frequency || '').trim(),
+                status: 'scheduled',
+                nextDate: '',
+                discussion: '',
+                markedTo,
+                updatedAt: new Date().toISOString(),
+            }))
+            : [{
+                id: `task-${Date.now()}-1`,
+                title,
+                followUpDate: meetingDate,
+                frequency: '',
+                status: 'scheduled',
+                nextDate: '',
+                discussion: '',
+                markedTo,
+                updatedAt: new Date().toISOString(),
+            }];
+
+        const initialLog = [{
+            id: `log-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            author: assignedTo,
+            actionType: 'scheduled',
+            discussion: `Team meeting & ${normalizedTasks.length} task(s) scheduled by ${assignedTo} (Marked to Admin).`,
+            markedTo,
+            meetingDate,
+            meetingTime,
+            meetLink: finalMeetLink,
+        }];
+
+        const created = await XlWorkspaceTask.create({
+            title,
+            meetingType: 'team',
+            meetingMode,
+            assignedTo,
+            assignedToEmail,
+            assignedToUserId: String(body.empCode || ''),
+            meetingWith,
+            meetingWithEmail,
+            meetingDate,
+            meetingTime,
+            meetLink: finalMeetLink,
+            agenda: '',
+            status: 'scheduled',
+            markedTo: JSON.stringify(markedTo),
+            updatesLog: JSON.stringify(initialLog),
+            taskItems: JSON.stringify(normalizedTasks),
+            region: String(body.region || 'Team').trim(),
+            createdByName: assignedTo,
+            createdByEmail: assignedToEmail,
+            createdByRole: 'employee',
+        });
+
+        if (body.sendInvite) {
+            await sendWorkspaceMail({
+                toEmails: [assignedToEmail, meetingWithEmail, process.env.ADMIN_EMAIL || process.env.EMAIL_USER || ''],
+                subject: `Team Meeting & Tasks: ${title} (${meetingDate} at ${meetingTime})`,
+                htmlBody: `
+                    <p><strong>Organized By:</strong> ${assignedTo} (Marked to Admin)</p>
+                    <p><strong>Participants:</strong> ${meetingWith}</p>
+                    <p><strong>Date &amp; Time:</strong> ${meetingDate} at ${meetingTime}</p>
+                    ${finalMeetLink ? `<p><strong>Google Meet:</strong> <a href="${finalMeetLink}">${finalMeetLink}</a></p>` : ''}
+                    <p><strong>Tasks:</strong></p>
+                    <ol>${normalizedTasks.map((t) => `<li>${t.title} (${t.frequency || t.followUpDate})</li>`).join('')}</ol>
+                    <p>Track &amp; update at <a href="https://emyrishr.in">emyrishr.in</a>.</p>
+                `,
+            });
+        }
+
+        res.status(201).json({ success: true, meeting: serializeWorkspaceTask(created) });
+    } catch (e) {
+        console.error('[Applicant Workspace POST Error]', e);
+        res.status(500).json({ success: false, message: e.message || 'Failed to schedule meeting' });
+    }
+});
+
 router.put('/workspace-tasks/:id', async (req, res) => {
     try {
         const { XlWorkspaceTask } = require('../db');

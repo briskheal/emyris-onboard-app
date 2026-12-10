@@ -1330,13 +1330,16 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
         anchor.parentNode.insertBefore(box, anchor.nextSibling);
     }
 
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:10px;margin-bottom:12px;">
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:10px;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
         <div>
-            <span style="background:#059669;color:#fff;font-size:10px;font-weight:800;padding:3px 10px;border-radius:999px;text-transform:uppercase;">Workspace • My Assigned Tasks</span>
-            <h3 style="margin:6px 0 0;color:#fff;font-size:1.1rem;">Assigned Meetings &amp; Tasks</h3>
+            <span style="background:#059669;color:#fff;font-size:10px;font-weight:800;padding:3px 10px;border-radius:999px;text-transform:uppercase;">Workspace • Task Flow Sheet</span>
+            <h3 style="margin:6px 0 0;color:#fff;font-size:1rem;">Assigned Meetings &amp; Tasks</h3>
         </div>
-        <button class="btn btn-sm btn-outline" onclick="renderEmployeeWorkspaceTasks(_empWorkspaceApp)">🔄 Refresh</button>
-    </div><div id="empWsTasksList" style="color:#94a3b8;font-size:0.88rem;">Loading your assigned tasks...</div>`;
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button class="btn btn-sm" style="background:#059669;color:#fff;border:none;font-weight:700;padding:6px 12px;border-radius:7px;cursor:pointer;" onclick="openEmpScheduleModal()">+ Schedule Team Meeting</button>
+            <button class="btn btn-sm btn-outline" onclick="renderEmployeeWorkspaceTasks(_empWorkspaceApp, document.getElementById('empWsReactPanel') || document.getElementById('employeeWorkspaceTasksSection'))">🔄 Refresh</button>
+        </div>
+    </div><div id="empWsTasksList" style="color:#94a3b8;font-size:0.84rem;">Loading your assigned tasks...</div>`;
 
     try {
         const qs = new URLSearchParams({
@@ -1351,68 +1354,340 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
         if (!listEl) return;
 
         if (_empWorkspaceMeetings.length === 0) {
-            listEl.innerHTML = '<p style="color:#94a3b8;margin:0;">No tasks or meetings are assigned to you right now.</p>';
+            listEl.innerHTML = '<p style="color:#94a3b8;margin:0;">No tasks or meetings are assigned to you right now. Click <strong>+ Schedule Team Meeting</strong> to assign tasks to your team.</p>';
             return;
         }
 
         const pill = (st) => {
-            if (st === 'closed') return '<span style="background:rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;">Complete &amp; Closed</span>';
-            if (st === 'postponed') return '<span style="background:rgba(249,115,22,0.18);color:#fdba74;border:1px solid rgba(249,115,22,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;">Postponed</span>';
-            if (st === 'continuing') return '<span style="background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;">Continuing</span>';
-            return '<span style="background:rgba(14,165,233,0.18);color:#7dd3fc;border:1px solid rgba(14,165,233,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;">Scheduled</span>';
+            if (st === 'closed') return '<span style="background:rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;">Complete &amp; Closed</span>';
+            if (st === 'postponed') return '<span style="background:rgba(249,115,22,0.18);color:#fdba74;border:1px solid rgba(249,115,22,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;">Postponed</span>';
+            if (st === 'continuing') return '<span style="background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;">Continuing</span>';
+            return '<span style="background:rgba(14,165,233,0.18);color:#7dd3fc;border:1px solid rgba(14,165,233,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;">Scheduled</span>';
         };
 
         const fmtDmy = (d) => {
-            if (!d) return '';
+            if (!d) return '-';
             const p = String(d).split('T')[0].split('-');
             return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : d;
         };
 
-        listEl.innerHTML = _empWorkspaceMeetings.map((m) => `
-            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:12px;margin-bottom:10px;">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                    <div>
-                        <strong style="color:#fff;font-size:0.95rem;">${m.title}</strong>
-                        <div style="font-size:0.78rem;color:#cbd5e1;margin-top:3px;">
-                            <span style="color:#fcd34d;">📅 ${fmtDmy(m.meetingDate)} • ⏰ ${m.meetingTime}</span>
-                            ${m.region ? ` • <span style="color:#6ee7b7;">${m.region}</span>` : ''}
-                        </div>
-                    </div>
-                    ${m.meetLink ? `<a href="${m.meetLink}" target="_blank" rel="noreferrer" class="btn btn-sm btn-primary" style="background:#059669;border:none;text-decoration:none;">🎥 Join Google Meet</a>` : ''}
+        const rows = [];
+        _empWorkspaceMeetings.forEach((m) => {
+            (m.taskItems || []).forEach((t) => {
+                rows.push({ m, t });
+            });
+        });
+
+        listEl.innerHTML = `<div style="overflow-x:auto;border:1px solid #334155;border-radius:10px;background:#0f172a;">
+            <table style="width:100%;border-collapse:collapse;text-align:left;font-size:12px;">
+                <thead>
+                    <tr style="background:#1e293b;color:#94a3b8;font-size:10px;text-transform:uppercase;border-bottom:1px solid #334155;">
+                        <th style="padding:9px 10px;">#</th>
+                        <th style="padding:9px 10px;">Assignment / Team</th>
+                        <th style="padding:9px 10px;">Task Description</th>
+                        <th style="padding:9px 10px;">Follow Up Dt</th>
+                        <th style="padding:9px 10px;">Freq</th>
+                        <th style="padding:9px 10px;">Status</th>
+                        <th style="padding:9px 10px;">Next Dt &amp; Discussion</th>
+                        <th style="padding:9px 10px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rows.map(({ m, t }, idx) => {
+                        const entries = getEmpTaskHistoryEntries(m, t);
+                        return `
+                        <tr style="border-top:1px solid #1e293b;">
+                            <td style="padding:9px 10px;color:#94a3b8;font-family:monospace;">${idx + 1}</td>
+                            <td style="padding:9px 10px;">
+                                <div style="font-weight:700;color:#fff;">${m.title}</div>
+                                <div style="font-size:11px;color:#94a3b8;">${m.assignedTo || ''}</div>
+                                ${m.meetingWith ? `<div style="max-width:190px;max-height:32px;overflow-y:auto;font-size:10px;color:#6ee7b7;">(${m.meetingWith})</div>` : ''}
+                            </td>
+                            <td style="padding:9px 10px;color:#e2e8f0;font-weight:600;">${t.title}</td>
+                            <td style="padding:9px 10px;color:#cbd5e1;white-space:nowrap;">${fmtDmy(t.followUpDate || m.meetingDate)}</td>
+                            <td style="padding:9px 10px;color:#94a3b8;">${t.frequency || '-'}</td>
+                            <td style="padding:9px 10px;">${pill(t.status)}</td>
+                            <td style="padding:9px 10px;">
+                                ${entries.length === 0 ? '<span style="color:#64748b;">-</span>' : `
+                                    <div style="display:flex;align-items:center;gap:6px;">
+                                        <div style="font-size:11px;color:#fcd34d;font-weight:700;">${fmtDmy(entries[entries.length - 1].date)}</div>
+                                        <button type="button" onclick="openEmpTaskHistoryModal('${m.id}', '${t.id}')" style="background:#1e293b;border:1px solid #475569;color:#7dd3fc;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">History (${entries.length})</button>
+                                    </div>
+                                `}
+                            </td>
+                            <td style="padding:9px 10px;">
+                                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                    ${m.meetLink ? `<a href="${m.meetLink}" target="_blank" rel="noreferrer" style="background:#059669;color:#fff;padding:4px 8px;border-radius:5px;font-size:10px;font-weight:700;text-decoration:none;white-space:nowrap;">🎥 Meet</a>` : ''}
+                                    ${t.status !== 'closed' ? `<button type="button" style="background:#f59e0b;color:#0f172a;font-weight:700;border:none;padding:4px 9px;border-radius:5px;font-size:11px;cursor:pointer;" onclick="openEmpTaskUpdateModal('${m.id}', '${t.id}')">Update</button>` : '<span style="color:#6ee7b7;font-size:11px;font-weight:700;">Closed</span>'}
+                                </div>
+                            </td>
+                        </tr>`;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>`;
+    } catch (e) {
+        console.error('Workspace tasks load error:', e);
+    }
+}
+
+function getEmpTaskHistoryEntries(m, t) {
+    const list = [];
+    const seen = new Set();
+    const pushItem = (item) => {
+        const key = `${item.date || ''}|${String(item.discussion || '').trim().toLowerCase()}`;
+        if (!item.discussion && !item.date) return;
+        if (seen.has(key)) return;
+        seen.add(key);
+        list.push(item);
+    };
+    if (Array.isArray(t.history)) t.history.forEach(pushItem);
+    const prefix = `[${String(t.title || '').trim()}]`;
+    if (Array.isArray(m?.updatesLog)) {
+        [...m.updatesLog].reverse().forEach((log) => {
+            const text = String(log.discussion || '');
+            if (prefix.length > 2 && text.includes(prefix)) {
+                const cleaned = text.replace(prefix, '').replace(/^\s*\([^)]+\)\s*/, '').trim();
+                pushItem({
+                    date: log.meetingDate || (log.timestamp ? String(log.timestamp).split('T')[0] : t.followUpDate),
+                    status: log.actionType === 'closed' ? 'closed' : 'continuing',
+                    discussion: cleaned,
+                    author: log.author || ''
+                });
+            }
+        });
+    }
+    if (list.length === 0 && (t.nextDate || t.discussion)) {
+        pushItem({ date: t.nextDate || t.followUpDate, status: t.status, discussion: t.discussion || '' });
+    }
+    return list;
+}
+
+function openEmpTaskHistoryModal(meetingId, taskId) {
+    const m = _empWorkspaceMeetings.find((x) => x.id === meetingId);
+    const t = m?.taskItems?.find((x) => x.id === taskId);
+    if (!m || !t) return;
+    const fmtDmy = (d) => {
+        if (!d) return '-';
+        const p = String(d).split('T')[0].split('-');
+        return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : d;
+    };
+    const entries = getEmpTaskHistoryEntries(m, t);
+    let modal = document.getElementById('empWsHistoryModal');
+    if (modal) modal.remove();
+    modal = document.createElement('div');
+    modal.id = 'empWsHistoryModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.75);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;';
+    modal.innerHTML = `
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:14px;width:100%;max-width:480px;margin:16px auto;max-height:86vh;overflow-y:auto;padding:18px;color:#f8fafc;">
+            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:8px;margin-bottom:12px;">
+                <div>
+                    <div style="font-size:10px;color:#38bdf8;font-weight:700;text-transform:uppercase;">Task Discussion History</div>
+                    <strong style="font-size:14px;">${t.title}</strong>
                 </div>
-                ${(m.taskItems || []).map((t, idx) => `
-                    <div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:8px 10px;margin-top:6px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                        <div>
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                                <span style="color:#94a3b8;font-size:12px;">${idx + 1}.</span>
-                                <strong style="color:#f8fafc;font-size:0.86rem;">${t.title}</strong>
-                                ${pill(t.status)}
-                            </div>
-                            <div style="font-size:0.74rem;color:#94a3b8;margin-top:3px;">
-                                Due: ${fmtDmy(t.nextDate || t.followUpDate || m.meetingDate)} ${t.frequency ? '• ' + t.frequency : ''}
-                            </div>
-                            ${(() => {
-                                const entries = Array.isArray(t.history) && t.history.length > 0
-                                    ? t.history
-                                    : (t.nextDate || t.discussion ? [{ date: t.nextDate || t.followUpDate, discussion: t.discussion }] : []);
-                                if (entries.length === 0) return '';
-                                return `<div style="display:flex;gap:6px;overflow-x:auto;margin-top:5px;padding-bottom:2px;max-width:100%;">
-                                    ${entries.map((h) => `
-                                        <div style="flex-shrink:0;min-width:130px;max-width:210px;background:#0f172a;border:1px solid #334155;border-radius:6px;padding:4px 8px;">
-                                            <div style="font-size:10px;font-weight:700;color:#fcd34d;">${fmtDmy(h.date)}</div>
-                                            ${h.discussion ? `<div style="font-size:11px;color:#e2e8f0;margin-top:2px;">${h.discussion}</div>` : ''}
-                                        </div>
-                                    `).join('')}
-                                </div>`;
-                            })()}
+                <button onclick="document.getElementById('empWsHistoryModal').remove()" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button>
+            </div>
+            <div style="display:grid;gap:8px;">
+                ${entries.length === 0 ? '<p style="color:#94a3b8;font-size:12px;">No discussions recorded yet.</p>' : entries.map((h, idx) => `
+                    <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:9px 11px;">
+                        <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#fcd34d;margin-bottom:3px;">
+                            <span>#${idx + 1} • ${fmtDmy(h.date)}</span>
+                            <span style="color:#94a3b8;font-weight:500;">${h.author || ''}</span>
                         </div>
-                        ${t.status !== 'closed' ? `<button class="btn btn-sm" style="background:#f59e0b;color:#0f172a;font-weight:700;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;" onclick="openEmpTaskUpdateModal('${m.id}', '${t.id}')">Update Task</button>` : '<span style="color:#6ee7b7;font-size:11px;font-weight:700;">Closed</span>'}
+                        <div style="font-size:12px;color:#e2e8f0;white-space:pre-line;">${h.discussion || 'Updated'}</div>
                     </div>
                 `).join('')}
             </div>
-        `).join('');
-    } catch (e) {
-        console.error('Workspace tasks load error:', e);
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;border-top:1px solid #334155;padding-top:10px;">
+                ${t.status !== 'closed' ? `<button class="btn btn-sm" style="background:#f59e0b;color:#0f172a;font-weight:700;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;" onclick="document.getElementById('empWsHistoryModal').remove();openEmpTaskUpdateModal('${m.id}','${t.id}')">+ Add New Update</button>` : ''}
+                <button class="btn btn-sm btn-outline" onclick="document.getElementById('empWsHistoryModal').remove()">Close</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+let _empSchedTasks = [];
+let _empSchedEmployees = [];
+let _empSchedSelectedIds = [];
+
+async function openEmpScheduleModal() {
+    const app = _empWorkspaceApp || currentApplicant;
+    const today = new Date().toISOString().split('T')[0];
+    _empSchedTasks = [{ title: '', followUpDate: today, frequency: '' }];
+    _empSchedSelectedIds = [];
+
+    let modal = document.getElementById('empWsScheduleModal');
+    if (modal) modal.remove();
+    modal = document.createElement('div');
+    modal.id = 'empWsScheduleModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.75);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;';
+    modal.innerHTML = `
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:14px;width:100%;max-width:600px;margin:12px auto;max-height:90vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px;color:#f8fafc;">
+            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:10px;margin-bottom:12px;">
+                <div>
+                    <div style="font-size:10px;color:#34d399;font-weight:700;text-transform:uppercase;">Team Meeting • Auto-Marked to Admin</div>
+                    <strong style="font-size:15px;">Schedule Team Meeting &amp; Add Tasks Serially</strong>
+                </div>
+                <button onclick="document.getElementById('empWsScheduleModal').remove()" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button>
+            </div>
+            <div style="display:grid;gap:10px;">
+                <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 10px;display:flex;justify-content:space-between;font-size:12px;flex-wrap:wrap;gap:6px;">
+                    <span><strong style="color:#94a3b8;font-size:10px;">ORGANIZED BY:</strong> <strong>${app?.fullName || 'Employee'}</strong></span>
+                    <span style="color:#6ee7b7;font-family:monospace;font-size:11px;">${app?.email || ''}</span>
+                </div>
+                <div>
+                    <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">MEETING / ASSIGNMENT TITLE *</label>
+                    <input id="empSchedTitle" placeholder="e.g. Territory Review Meeting" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:12px;" />
+                </div>
+                <div>
+                    <label style="font-size:11px;color:#fbbf24;display:block;margin-bottom:4px;">INVITE TEAM PARTICIPANTS (TICK INDIVIDUAL OR ALL)</label>
+                    <div id="empSchedEmpBox" style="max-height:140px;overflow-y:auto;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;font-size:12px;color:#94a3b8;">Loading employees...</div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <div>
+                        <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">DATE *</label>
+                        <input id="empSchedDate" type="date" value="${today}" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:12px;" />
+                    </div>
+                    <div>
+                        <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">TIME *</label>
+                        <input id="empSchedTime" type="time" value="10:00" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:12px;" />
+                    </div>
+                </div>
+                <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                        <label style="font-size:11px;color:#fbbf24;font-weight:700;">TASKS (ADD SERIALLY 1 BY 1)</label>
+                        <button type="button" onclick="addEmpSchedTaskRow()" style="background:none;border:none;color:#34d399;font-size:11px;font-weight:700;cursor:pointer;">+ Add Task Row</button>
+                    </div>
+                    <div id="empSchedTaskRows" style="display:grid;gap:6px;"></div>
+                </div>
+                <div>
+                    <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">GOOGLE MEET LINK</label>
+                    <input id="empSchedMeet" value="https://meet.google.com/gzo-dhjh-okf" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#6ee7b7;font-family:monospace;font-size:12px;" />
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;cursor:pointer;">
+                    <input id="empSchedSendEmail" type="checkbox" checked /> Send email invite to selected team &amp; Admin
+                </label>
+                <div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #334155;padding-top:10px;">
+                    <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('empWsScheduleModal').remove()">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-primary" style="background:#059669;border:none;font-weight:700;" onclick="submitEmpScheduleModal()">Save Team Meeting &amp; Tasks</button>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    renderEmpSchedTaskRows();
+
+    try {
+        const res = await fetch('/api/applicant/workspace-employees');
+        const d = await res.json();
+        _empSchedEmployees = d.employees || [];
+        if (d.defaultMeetLink) {
+            const meetEl = document.getElementById('empSchedMeet');
+            if (meetEl) meetEl.value = d.defaultMeetLink;
+        }
+        const box = document.getElementById('empSchedEmpBox');
+        if (box) {
+            box.innerHTML = `<div style="display:flex;gap:6px;margin-bottom:6px;">
+                <input id="empSchedSearch" oninput="filterEmpSchedList()" placeholder="Search employee..." style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;" />
+                <button type="button" onclick="toggleAllEmpSched()" style="background:#1e293b;border:1px solid #475569;color:#fcd34d;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;">Select All</button>
+            </div><div id="empSchedListItems" style="display:grid;gap:3px;"></div>`;
+            filterEmpSchedList();
+        }
+    } catch {}
+}
+
+function filterEmpSchedList() {
+    const q = (document.getElementById('empSchedSearch')?.value || '').trim().toLowerCase();
+    const el = document.getElementById('empSchedListItems');
+    if (!el) return;
+    const filtered = q ? _empSchedEmployees.filter((e) => e.name.toLowerCase().includes(q) || (e.email || '').toLowerCase().includes(q)) : _empSchedEmployees;
+    el.innerHTML = filtered.map((e) => `
+        <label style="display:flex;align-items:center;gap:8px;padding:3px 4px;cursor:pointer;color:#f8fafc;">
+            <input type="checkbox" ${_empSchedSelectedIds.includes(e.id) ? 'checked' : ''} onchange="toggleEmpSchedId('${e.id}')" />
+            <span style="font-weight:600;">${e.name}</span>
+            <span style="color:#94a3b8;font-size:11px;">${e.email || ''}</span>
+        </label>
+    `).join('');
+}
+
+function toggleEmpSchedId(id) {
+    _empSchedSelectedIds = _empSchedSelectedIds.includes(id)
+        ? _empSchedSelectedIds.filter((x) => x !== id)
+        : [..._empSchedSelectedIds, id];
+}
+
+function toggleAllEmpSched() {
+    if (_empSchedSelectedIds.length === _empSchedEmployees.length) {
+        _empSchedSelectedIds = [];
+    } else {
+        _empSchedSelectedIds = _empSchedEmployees.map((e) => e.id);
+    }
+    filterEmpSchedList();
+}
+
+function renderEmpSchedTaskRows() {
+    const el = document.getElementById('empSchedTaskRows');
+    if (!el) return;
+    el.innerHTML = _empSchedTasks.map((t, idx) => `
+        <div style="display:grid;grid-template-columns:20px minmax(0,1fr) 115px 88px;gap:6px;align-items:center;">
+            <span style="font-size:11px;color:#94a3b8;">${idx + 1}.</span>
+            <input value="${(t.title || '').replace(/"/g, '&quot;')}" oninput="_empSchedTasks[${idx}].title=this.value" placeholder="Task description..." style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;" />
+            <input type="date" value="${t.followUpDate || ''}" onchange="_empSchedTasks[${idx}].followUpDate=this.value" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;" />
+            <select onchange="_empSchedTasks[${idx}].frequency=this.value" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;">
+                <option value="" ${!t.frequency ? 'selected' : ''}>Once</option>
+                <option value="Daily" ${t.frequency === 'Daily' ? 'selected' : ''}>Daily</option>
+                <option value="Weekly" ${t.frequency === 'Weekly' ? 'selected' : ''}>Weekly</option>
+                <option value="Bi-Weekly" ${t.frequency === 'Bi-Weekly' ? 'selected' : ''}>Bi-Weekly</option>
+                <option value="Monthly" ${t.frequency === 'Monthly' ? 'selected' : ''}>Monthly</option>
+            </select>
+        </div>
+    `).join('');
+}
+
+function addEmpSchedTaskRow() {
+    const dt = document.getElementById('empSchedDate')?.value || new Date().toISOString().split('T')[0];
+    _empSchedTasks.push({ title: '', followUpDate: dt, frequency: '' });
+    renderEmpSchedTaskRows();
+}
+
+async function submitEmpScheduleModal() {
+    const app = _empWorkspaceApp || currentApplicant;
+    const title = document.getElementById('empSchedTitle')?.value?.trim() || '';
+    const meetingDate = document.getElementById('empSchedDate')?.value || '';
+    const meetingTime = document.getElementById('empSchedTime')?.value || '10:00';
+    const meetLink = document.getElementById('empSchedMeet')?.value?.trim() || '';
+    const sendInvite = !!document.getElementById('empSchedSendEmail')?.checked;
+
+    const chosen = _empSchedEmployees.filter((e) => _empSchedSelectedIds.includes(e.id));
+    const meetingWith = chosen.map((e) => e.name).join(', ') || 'Team';
+    const meetingWithEmail = chosen.map((e) => e.email).filter(Boolean).join(', ');
+
+    try {
+        const res = await fetch('/api/applicant/workspace-tasks', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title,
+                assignedTo: app?.fullName || app?.email || 'Employee',
+                assignedToEmail: app?.email || '',
+                empCode: app?.empCode || '',
+                region: app?.hq || app?.headquarter || 'Team',
+                meetingWith,
+                meetingWithEmail,
+                meetingDate,
+                meetingTime,
+                meetLink,
+                taskItems: _empSchedTasks,
+                sendInvite
+            })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to save meeting');
+        document.getElementById('empWsScheduleModal')?.remove();
+        renderEmployeeWorkspaceTasks(app, document.getElementById('empWsReactPanel') || document.getElementById('employeeWorkspaceTasksSection'));
+    } catch (err) {
+        alert(err.message || 'Failed to schedule meeting');
     }
 }
 
