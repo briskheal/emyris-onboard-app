@@ -1490,9 +1490,9 @@ function injectReactWorkspaceSidebarTab() {
     const sidebar = assignedTestsBtn.parentElement;
     if (document.getElementById('empWsSidebarBtn')) return;
 
-    // Find main content column (sibling of sidebar container that holds the "Welcome back" banner / cards)
-    const layoutRow = sidebar.closest('div')?.parentElement;
-    const contentCol = layoutRow ? Array.from(layoutRow.children).find((el) => el !== sidebar && el !== sidebar.parentElement && el.querySelector('h1,h2,h3')) : null;
+    // Main content column: <main> -> <div style={styles.dashboardContainer}>
+    const mainEl = root.querySelector('main');
+    const contentCol = mainEl ? mainEl.firstElementChild : null;
 
     const wsBtn = document.createElement('button');
     wsBtn.id = 'empWsSidebarBtn';
@@ -1552,7 +1552,8 @@ function injectReactWorkspaceSidebarTab() {
     });
 
     wsBtn.addEventListener('click', () => {
-        const targetCol = contentCol || root.querySelector('h2')?.closest('div')?.parentElement;
+        const currentMain = root.querySelector('main');
+        const targetCol = (currentMain && currentMain.firstElementChild) || contentCol;
         if (!targetCol) return;
 
         // Highlight Assigned Tasks button
