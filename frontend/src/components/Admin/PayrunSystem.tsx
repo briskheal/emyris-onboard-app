@@ -87,7 +87,9 @@ const PayrunSystem: React.FC = () => {
                     const advDed = p.advDed !== undefined ? Math.round(parseFloat(p.advDed)) : 0;
                     const baseNetSalary = Math.round(parseFloat(p.baseNetSalary) || 0);
                     
-                    let finalNet = Math.round(baseNetSalary - ptDed - pfDed - salDed - loanDed - advDed + expense);
+                    let finalNet = (p.rowSaved || p.manualFinalSalary || res.data.loadedFromDb) && p.finalSalary !== undefined
+                        ? Math.round(parseFloat(p.finalSalary) || 0)
+                        : Math.round(baseNetSalary - ptDed - pfDed - salDed - loanDed - advDed + expense);
 
                     return {
                         ...p,
@@ -358,6 +360,7 @@ const PayrunSystem: React.FC = () => {
         const updated = [...previews];
         const p = { ...updated[index] };
         p.finalSalary = val;
+        p.manualFinalSalary = true;
         p.isDirty = true;
         p.rowSaved = false;
         updated[index] = p;
