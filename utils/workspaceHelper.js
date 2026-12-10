@@ -129,11 +129,7 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
       },
     });
 
-    await transporter.sendMail({
-      from: `"Emyris Workspace" <${process.env.EMAIL_USER}>`,
-      to: recipients.join(', '),
-      subject,
-      html: `
+    const html = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; overflow: hidden; background-color: #ffffff;">
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #ecfdf5; border-bottom: 3px solid #059669;">
             <tr>
@@ -149,10 +145,30 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
             ${htmlBody}
           </div>
         </div>
-      `,
-    });
+      `;
 
-    return { sent: true, recipients };
+    if (recipients.length <= 20) {
+      await transporter.sendMail({
+        from: `"Emyris Workspace" <${process.env.EMAIL_USER}>`,
+        to: recipients.join(', '),
+        subject,
+        html,
+      });
+    } else {
+      const BATCH_SIZE = 30;
+      for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
+        const batch = recipients.slice(i, i + BATCH_SIZE);
+        await transporter.sendMail({
+          from: `"Emyris Workspace" <${process.env.EMAIL_USER}>`,
+          to: process.env.EMAIL_USER,
+          bcc: batch.join(', '),
+          subject,
+          html,
+        });
+      }
+    }
+
+    return { sent: true, recipients, count: recipients.length };
   } catch (err) {
     console.error('[Workspace Email Error]', err.message);
     return { sent: false, reason: err.message };
