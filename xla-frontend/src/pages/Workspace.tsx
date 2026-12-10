@@ -814,7 +814,7 @@ export default function Workspace() {
                   <th className="p-3">Follow Up Dt</th>
                   <th className="p-3">Freq</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3">Next Dt</th>
+                  <th className="p-3">Next Dt &amp; Discussion History</th>
                   <th className="p-3">Actions</th>
                 </tr>
               </thead>
@@ -842,7 +842,31 @@ export default function Workspace() {
                         <td className="p-3">
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
                         </td>
-                        <td className="p-3 text-amber-300">{t.nextDate ? formatDDMMYYYY(t.nextDate) : '-'}</td>
+                        <td className="p-3">
+                          {(() => {
+                            const entries = Array.isArray(t.history) && t.history.length > 0
+                              ? t.history
+                              : (t.nextDate || t.discussion ? [{ id: 'latest', date: t.nextDate || t.followUpDate, status: t.status, discussion: t.discussion }] : []);
+                            if (entries.length === 0) return <span className="text-slate-500">-</span>;
+                            return (
+                              <div className="flex gap-2 overflow-x-auto max-w-[340px] pb-1">
+                                {entries.map((h: any, hIdx: number) => (
+                                  <div key={h.id || hIdx} className="shrink-0 min-w-[140px] max-w-[200px] bg-slate-900/80 border border-slate-700/80 rounded-md px-2 py-1.5">
+                                    <div className="text-[10px] font-bold text-amber-300 flex items-center justify-between gap-1">
+                                      <span>{formatDDMMYYYY(h.date)}</span>
+                                      {h.author && <span className="text-[9px] text-slate-400 font-normal truncate">{h.author}</span>}
+                                    </div>
+                                    {h.discussion && (
+                                      <div className="text-[11px] text-slate-200 mt-0.5 leading-snug whitespace-normal break-words">
+                                        {h.discussion}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </td>
                         <td className="p-3">
                           <div className="flex items-center gap-1.5">
                             {t.status !== 'closed' ? (
@@ -937,21 +961,39 @@ export default function Workspace() {
                 <div className="space-y-1.5">
                   {(m.taskItems || []).map((t: any, idx: number) => {
                     const badge = getTaskBadge(t.status);
+                    const entries = Array.isArray(t.history) && t.history.length > 0
+                      ? t.history
+                      : (t.nextDate || t.discussion ? [{ id: 'latest', date: t.nextDate || t.followUpDate, status: t.status, discussion: t.discussion }] : []);
                     return (
-                      <div key={t.id} className="bg-slate-900/40 border border-slate-800/80 rounded-lg px-3 py-2 flex flex-wrap justify-between items-center gap-2 text-xs">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-slate-500">{idx + 1}.</span>
-                          <span className="text-white font-medium">{t.title}</span>
-                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
+                      <div key={t.id} className="bg-slate-900/40 border border-slate-800/80 rounded-lg px-3 py-2 space-y-1.5 text-xs">
+                        <div className="flex flex-wrap justify-between items-center gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-slate-500">{idx + 1}.</span>
+                            <span className="text-white font-medium">{t.title}</span>
+                            <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                            <span>{t.frequency || formatDDMMYYYY(t.followUpDate)}</span>
+                            {t.status !== 'closed' ? (
+                              <button onClick={() => openTaskUpdateModal(m, t)} className="text-amber-300 hover:underline font-semibold cursor-pointer">Update</button>
+                            ) : (
+                              <span className="text-emerald-400 font-semibold">Closed</span>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                          <span>{t.frequency || formatDDMMYYYY(t.followUpDate)}</span>
-                          {t.status !== 'closed' ? (
-                            <button onClick={() => openTaskUpdateModal(m, t)} className="text-amber-300 hover:underline font-semibold cursor-pointer">Update</button>
-                          ) : (
-                            <span className="text-emerald-400 font-semibold">Closed</span>
-                          )}
-                        </div>
+                        {entries.length > 0 && (
+                          <div className="flex gap-2 overflow-x-auto pb-1">
+                            {entries.map((h: any, hIdx: number) => (
+                              <div key={h.id || hIdx} className="shrink-0 min-w-[150px] max-w-[230px] bg-slate-950/80 border border-slate-800 rounded px-2.5 py-1.5">
+                                <div className="text-[10px] font-bold text-amber-300 flex justify-between gap-2">
+                                  <span>{formatDDMMYYYY(h.date)}</span>
+                                  {h.author && <span className="text-slate-400 font-normal truncate">{h.author}</span>}
+                                </div>
+                                {h.discussion && <div className="text-[11px] text-slate-200 mt-0.5 leading-snug">{h.discussion}</div>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

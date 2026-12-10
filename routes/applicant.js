@@ -2607,13 +2607,26 @@ router.put('/workspace-tasks/:id', async (req, res) => {
         }
 
         const nextStatus = body.status || 'continuing';
+        const empAuthor = body.author || body.name || body.email || 'Employee';
+        const entryDate = body.nextDate || row.meetingDate;
+        const entryNote = String(body.discussion || '').trim();
         const updatedTasks = serialized.taskItems.map((t) => {
             if (t.id !== body.taskId) return t;
+            const prevHistory = Array.isArray(t.history) ? t.history : [];
+            const newEntry = {
+                id: `th-${Date.now()}`,
+                date: entryDate || t.followUpDate || row.meetingDate,
+                status: nextStatus,
+                discussion: entryNote,
+                author: empAuthor,
+                timestamp: new Date().toISOString()
+            };
             return {
                 ...t,
                 status: nextStatus,
                 nextDate: body.nextDate !== undefined ? body.nextDate : t.nextDate,
                 discussion: body.discussion !== undefined ? body.discussion : t.discussion,
+                history: [...prevHistory, newEntry],
                 updatedAt: new Date().toISOString()
             };
         });

@@ -16299,8 +16299,19 @@ router.put('/workspace/tasks/:id', async (req, res) => {
 
         if (body.action === 'update_task_item') {
             const nextStatus = body.status || 'continuing';
+            const entryDate = body.nextDate || body.followUpDate || row.meetingDate;
+            const entryNote = String(body.discussion || '').trim();
             const updatedTasks = currentTasks.map((t) => {
                 if (t.id !== body.taskId) return t;
+                const prevHistory = Array.isArray(t.history) ? t.history : [];
+                const newEntry = {
+                    id: `th-${Date.now()}`,
+                    date: entryDate || t.followUpDate || row.meetingDate,
+                    status: nextStatus,
+                    discussion: entryNote,
+                    author: actorName,
+                    timestamp: new Date().toISOString()
+                };
                 return {
                     ...t,
                     status: nextStatus,
@@ -16308,6 +16319,7 @@ router.put('/workspace/tasks/:id', async (req, res) => {
                     frequency: body.frequency !== undefined ? body.frequency : t.frequency,
                     nextDate: body.nextDate !== undefined ? body.nextDate : t.nextDate,
                     discussion: body.discussion !== undefined ? body.discussion : t.discussion,
+                    history: [...prevHistory, newEntry],
                     markedTo: Array.isArray(body.markedTo) ? body.markedTo : t.markedTo,
                     updatedAt: new Date().toISOString()
                 };

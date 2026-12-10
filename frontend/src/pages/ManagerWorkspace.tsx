@@ -535,7 +535,23 @@ export default function ManagerWorkspace() {
                         <div style={{ fontSize: '11px', color: '#94a3b8' }}>{m.assignedTo}</div>
                       </td>
                       <td style={{ padding: '10px' }}>{t.title}</td>
-                      <td style={{ padding: '10px', color: '#fcd34d' }}>{t.nextDate || t.followUpDate}</td>
+                      <td style={{ padding: '10px', color: '#fcd34d' }}>
+                        {(() => {
+                          const entries = Array.isArray(t.history) && t.history.length > 0
+                            ? t.history
+                            : (t.nextDate || t.discussion ? [{ id: 'latest', date: t.nextDate || t.followUpDate, discussion: t.discussion }] : [{ id: 'due', date: t.followUpDate, discussion: '' }]);
+                          return (
+                            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', maxWidth: '300px', paddingBottom: '2px' }}>
+                              {entries.map((h: any, hIdx: number) => (
+                                <div key={h.id || hIdx} style={{ flexShrink: 0, minWidth: '120px', maxWidth: '180px', background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', padding: '4px 7px' }}>
+                                  <div style={{ fontSize: '10px', fontWeight: 700, color: '#fcd34d' }}>{h.date}</div>
+                                  {h.discussion && <div style={{ fontSize: '11px', color: '#e2e8f0', marginTop: '2px' }}>{h.discussion}</div>}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
                       <td style={{ padding: '10px' }}>
                         {t.status !== 'closed' ? (

@@ -1390,8 +1390,21 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
                             </div>
                             <div style="font-size:0.74rem;color:#94a3b8;margin-top:3px;">
                                 Due: ${fmtDmy(t.nextDate || t.followUpDate || m.meetingDate)} ${t.frequency ? '• ' + t.frequency : ''}
-                                ${t.discussion ? '• Note: ' + t.discussion : ''}
                             </div>
+                            ${(() => {
+                                const entries = Array.isArray(t.history) && t.history.length > 0
+                                    ? t.history
+                                    : (t.nextDate || t.discussion ? [{ date: t.nextDate || t.followUpDate, discussion: t.discussion }] : []);
+                                if (entries.length === 0) return '';
+                                return `<div style="display:flex;gap:6px;overflow-x:auto;margin-top:5px;padding-bottom:2px;max-width:100%;">
+                                    ${entries.map((h) => `
+                                        <div style="flex-shrink:0;min-width:130px;max-width:210px;background:#0f172a;border:1px solid #334155;border-radius:6px;padding:4px 8px;">
+                                            <div style="font-size:10px;font-weight:700;color:#fcd34d;">${fmtDmy(h.date)}</div>
+                                            ${h.discussion ? `<div style="font-size:11px;color:#e2e8f0;margin-top:2px;">${h.discussion}</div>` : ''}
+                                        </div>
+                                    `).join('')}
+                                </div>`;
+                            })()}
                         </div>
                         ${t.status !== 'closed' ? `<button class="btn btn-sm" style="background:#f59e0b;color:#0f172a;font-weight:700;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;" onclick="openEmpTaskUpdateModal('${m.id}', '${t.id}')">Update Task</button>` : '<span style="color:#6ee7b7;font-size:11px;font-weight:700;">Closed</span>'}
                     </div>
