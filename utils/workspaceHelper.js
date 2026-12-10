@@ -101,6 +101,10 @@ async function saveDefaultMeetLink(link, region) {
   return cleanLink;
 }
 
+function formatDateDDMMYYYY(text) {
+  return String(text || '').replace(/\b(20\d{2})-(\d{2})-(\d{2})\b/g, '$3-$2-$1');
+}
+
 async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
   const recipients = Array.from(
     new Set(
@@ -117,6 +121,9 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
     return { sent: false, reason: 'SMTP credentials not configured' };
   }
+
+  const formattedSubject = formatDateDDMMYYYY(subject);
+  const formattedBody = formatDateDDMMYYYY(htmlBody);
 
   try {
     const transporter = nodemailer.createTransport({
@@ -137,12 +144,12 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
                 <div style="font-size: 11px; color: #047857; text-transform: uppercase; letter-spacing: 1px; font-weight: bold;">
                   Emyris Biolifesciences • Team Workspace
                 </div>
-                <h2 style="margin: 6px 0 0; font-size: 18px; color: #0f172a; line-height: 1.35;">${subject}</h2>
+                <h2 style="margin: 6px 0 0; font-size: 18px; color: #0f172a; line-height: 1.35;">${formattedSubject}</h2>
               </td>
             </tr>
           </table>
           <div style="padding: 20px 22px; background-color: #ffffff; color: #1e293b; font-size: 13px; line-height: 1.55;">
-            ${htmlBody}
+            ${formattedBody}
           </div>
         </div>
       `;
@@ -151,7 +158,7 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
       await transporter.sendMail({
         from: `"Emyris Workspace" <${process.env.EMAIL_USER}>`,
         to: recipients.join(', '),
-        subject,
+        subject: formattedSubject,
         html,
       });
     } else {
@@ -162,7 +169,7 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
           from: `"Emyris Workspace" <${process.env.EMAIL_USER}>`,
           to: process.env.EMAIL_USER,
           bcc: batch.join(', '),
-          subject,
+          subject: formattedSubject,
           html,
         });
       }
