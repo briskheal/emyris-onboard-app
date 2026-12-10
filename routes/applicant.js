@@ -2592,40 +2592,12 @@ router.get('/workspace-tasks', async (req, res) => {
 
 router.get('/workspace-employees', async (req, res) => {
     try {
-        const { XlUser, Applicant } = require('../db');
-        const { getSavedDefaultMeetLink } = require('../utils/workspaceHelper');
+        const { getSavedDefaultMeetLink, getAccessEnabledEmployees } = require('../utils/workspaceHelper');
         const region = String(req.query.region || '').trim();
-        const [xlUsers, applicants, defaultMeetLink] = await Promise.all([
-            XlUser ? XlUser.findAll({ raw: true }).catch(() => []) : [],
-            Applicant ? Applicant.find({}).catch(() => []) : [],
+        const [employees, defaultMeetLink] = await Promise.all([
+            getAccessEnabledEmployees(),
             getSavedDefaultMeetLink(region)
         ]);
-
-        const byEmail = new Map();
-        const addPerson = (p) => {
-            const email = String(p.email || '').toLowerCase().trim();
-            const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ').trim();
-            const name = String(p.name || p.fullName || fullName || '').trim() || email || String(p.uid || p.employeeId || p.empCode || '');
-            const key = email || String(p.uid || p.employeeId || p.empCode || p._id || name).toLowerCase();
-            if (!key || byEmail.has(key)) return;
-            byEmail.set(key, {
-                id: String(p.uid || p.employeeId || p.empCode || p._id || key),
-                name,
-                email: p.email || '',
-            });
-        };
-
-        for (const u of xlUsers) {
-            const st = String(u.status || '').toLowerCase();
-            if (st === 'deactivated' || st === 'de-activated' || st === 'inactive' || st === 'blocked' || u.isLocked) continue;
-            addPerson(u);
-        }
-        for (const a of applicants) {
-            if (a.canLogin === false || String(a.status || '').toLowerCase() === 'rejected') continue;
-            addPerson(a);
-        }
-
-        const employees = Array.from(byEmail.values()).sort((a, b) => a.name.localeCompare(b.name));
         res.json({ success: true, employees, defaultMeetLink });
     } catch (e) {
         res.status(500).json({ success: false, employees: [] });

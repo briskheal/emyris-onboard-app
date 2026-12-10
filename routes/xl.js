@@ -16054,13 +16054,14 @@ router.get('/reports/targets', async (req, res) => {
 router.get('/workspace/tasks', async (req, res) => {
     try {
         const { XlWorkspaceTask } = require('../db');
-        const { ensureWorkspaceTable, serializeWorkspaceTask, getSavedDefaultMeetLink } = require('../utils/workspaceHelper');
+        const { ensureWorkspaceTable, serializeWorkspaceTask, getSavedDefaultMeetLink, getAccessEnabledEmployees } = require('../utils/workspaceHelper');
         await ensureWorkspaceTable();
-        const [rows, defaultMeetLink] = await Promise.all([
+        const [rows, defaultMeetLink, employees] = await Promise.all([
             XlWorkspaceTask.findAll({ order: [['meetingDate', 'DESC'], ['meetingTime', 'DESC'], ['createdAt', 'DESC']] }),
-            getSavedDefaultMeetLink()
+            getSavedDefaultMeetLink(),
+            getAccessEnabledEmployees()
         ]);
-        res.json({ success: true, meetings: rows.map(serializeWorkspaceTask), defaultMeetLink });
+        res.json({ success: true, meetings: rows.map(serializeWorkspaceTask), defaultMeetLink, employees });
     } catch (e) {
         console.error('[XLA Workspace GET Error]', e);
         res.status(500).json({ success: false, message: e.message });

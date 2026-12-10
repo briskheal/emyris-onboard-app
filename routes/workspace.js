@@ -9,6 +9,7 @@ const {
   extractNotesLocally,
   extractNotesWithGemini,
   managerMatchesWorkspaceTask,
+  getAccessEnabledEmployees,
 } = require('../utils/workspaceHelper');
 
 const SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'emyris_workspace_secret_2026';
@@ -39,63 +40,8 @@ function getManagerFromReq(req) {
   return verifyToken(token);
 }
 
-async function resolveManagerReportees(manager) {
-  const { XlUser, Applicant } = require('../db');
-  const mName = String(manager.name || '').toLowerCase().trim();
-  const mEmail = String(manager.email || '').toLowerCase().trim();
-  const mCode = String(manager.empCode || '').toLowerCase().trim();
-  const mRegion = String(manager.region || '').toLowerCase().trim();
-
-  const [xlUsers, applicants] = await Promise.all([
-    XlUser ? XlUser.findAll({ raw: true }).catch(() => []) : [],
-    Applicant ? Applicant.find({}).catch(() => []) : [],
-  ]);
-
-  const byEmail = new Map();
-  const addPerson = (p) => {
-    const email = String(p.email || '').toLowerCase().trim();
-    const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ').trim();
-    const displayName = String(p.name || p.fullName || fullName || '').trim() || email || String(p.uid || p.employeeId || p.empCode || '');
-    const key = email || String(p.uid || p.employeeId || p.empCode || p._id || displayName).toLowerCase();
-    if (!key) return;
-    if (!byEmail.has(key)) {
-      byEmail.set(key, {
-        id: String(p.uid || p.employeeId || p.empCode || p._id || key),
-        name: displayName,
-        firstName: p.firstName || '',
-        middleName: p.middleName || '',
-        lastName: p.lastName || '',
-        email: p.email || '',
-        empCode: p.employeeId || p.empCode || p.uid || '',
-        designation: p.designation || p.role || '',
-        region: p.hq || p.headquarter || p.state || p.workLocation || '',
-      });
-    }
-  };
-
-  const matchesManager = (repRaw, hqRaw, stateRaw) => {
-    const rep = String(repRaw || '').toLowerCase().trim();
-    const hq = String(hqRaw || '').toLowerCase().trim();
-    const st = String(stateRaw || '').toLowerCase().trim();
-    if (mName && mName.length > 2 && rep && (rep === mName || rep.includes(mName) || mName.includes(rep))) return true;
-    if (mEmail && rep === mEmail) return true;
-    if (mCode && rep === mCode) return true;
-    if (mRegion && (hq === mRegion || st === mRegion)) return true;
-    return false;
-  };
-
-  for (const u of xlUsers) {
-    const st = String(u.status || '').toLowerCase();
-    if (st === 'deactivated' || st === 'de-activated' || st === 'inactive' || st === 'blocked' || u.isLocked) continue;
-    addPerson(u);
-  }
-
-  for (const a of applicants) {
-    if (a.canLogin === false || String(a.status || '').toLowerCase() === 'rejected') continue;
-    addPerson(a);
-  }
-
-  return Array.from(byEmail.values()).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+async function resolveManagerReportees() {
+  return getAccessEnabledEmployees();
 }
 
 // POST /api/workspace/login

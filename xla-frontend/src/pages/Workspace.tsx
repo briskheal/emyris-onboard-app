@@ -256,12 +256,18 @@ export default function Workspace() {
 
       if (tasksRes.status === 'fulfilled' && tasksRes.value.data?.success) {
         setMeetings(tasksRes.value.data.meetings || []);
+        if (Array.isArray(tasksRes.value.data.employees) && tasksRes.value.data.employees.length > 0) {
+          setUsers(tasksRes.value.data.employees);
+        }
         if (tasksRes.value.data.defaultMeetLink) {
           setDefaultMeetLink(tasksRes.value.data.defaultMeetLink);
           setNewForm((prev) => ({ ...prev, meetLink: tasksRes.value.data.defaultMeetLink }));
         }
       }
-      if (usersRes.status === 'fulfilled') {
+      if (
+        !(tasksRes.status === 'fulfilled' && Array.isArray(tasksRes.value.data?.employees) && tasksRes.value.data.employees.length > 0) &&
+        usersRes.status === 'fulfilled'
+      ) {
         const raw = usersRes.value.data;
         const list = Array.isArray(raw) ? raw : (raw?.users || raw?.data || []);
         setUsers(list.filter((u: any) => {

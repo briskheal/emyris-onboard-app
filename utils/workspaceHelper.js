@@ -271,6 +271,30 @@ function managerMatchesWorkspaceTask({ email, name, region, reporteeEmails = [] 
   return reporteeEmails.some((re) => re && taskEmails.includes(re.toLowerCase()));
 }
 
+async function getAccessEnabledEmployees() {
+  const { Applicant } = require('../db');
+  const applicants = Applicant ? await Applicant.find({}).catch(() => []) : [];
+
+  const byEmail = new Map();
+  for (const a of applicants) {
+    if (a.canLogin !== true || String(a.status || '').toLowerCase() === 'rejected') continue;
+    const email = String(a.email || '').toLowerCase().trim();
+    const name = String(a.fullName || a.name || '').trim() || email || String(a.empCode || '');
+    const key = email || String(a.empCode || a._id || name).toLowerCase();
+    if (!key || byEmail.has(key)) continue;
+    byEmail.set(key, {
+      id: String(a.empCode || a._id || key),
+      name,
+      email: a.email || '',
+      empCode: a.empCode || '',
+      designation: a.designation || a.role || '',
+      region: a.headquarter || a.hq || a.state || a.workLocation || '',
+    });
+  }
+
+  return Array.from(byEmail.values()).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+}
+
 module.exports = {
   DEFAULT_MEET_LINK,
   ensureWorkspaceTable,
@@ -282,4 +306,5 @@ module.exports = {
   extractNotesWithGemini,
   userMatchesWorkspaceTask,
   managerMatchesWorkspaceTask,
+  getAccessEnabledEmployees,
 };
