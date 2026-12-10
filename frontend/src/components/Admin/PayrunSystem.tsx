@@ -469,12 +469,12 @@ const PayrunSystem: React.FC = () => {
         
         try {
             const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false });
-            const imgData = canvas.toDataURL('image/png');
+            const imgData = canvas.toDataURL('image/jpeg', 0.92);
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
             
-            pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+            pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
             return pdf.output('datauristring');
         } finally {
             element.style.display = 'none';
@@ -514,28 +514,42 @@ const PayrunSystem: React.FC = () => {
         setEmailSuccess('');
 
         try {
-            const payloadEmails = [];
+            let sentCount = 0;
+            const failedList: string[] = [];
 
-            for (const p of targets) {
-                const pdfBase64 = await generatePdfBase64(p.empCode);
-                payloadEmails.push({
-                    email: p.email,
-                    empName: p.empName,
-                    pdfBase64
-                });
+            for (let i = 0; i < targets.length; i++) {
+                const p = targets[i];
+                if (!p.email) {
+                    failedList.push(`${p.empName} (no email)`);
+                    continue;
+                }
+                setEmailSuccess(`Sending ${i + 1} / ${targets.length} (${p.empName})...`);
+                try {
+                    const pdfBase64 = await generatePdfBase64(p.empCode);
+                    const res = await api.post('/admin/email-payslips', {
+                        emails: [{ email: p.email, empName: p.empName, pdfBase64 }],
+                        message: emailMessage,
+                        month: payrunMonth,
+                        year: payrunYear
+                    });
+                    if (res.data.success) {
+                        sentCount += (res.data.count || 1);
+                    } else {
+                        failedList.push(`${p.empName}: ${res.data.error || 'Error'}`);
+                    }
+                } catch (itemErr: any) {
+                    console.error(`Failed sending to ${p.empName}:`, itemErr);
+                    failedList.push(`${p.empName}: ${itemErr.response?.data?.error || itemErr.message || 'Failed'}`);
+                }
             }
 
-            const res = await api.post('/admin/email-payslips', {
-                emails: payloadEmails,
-                message: emailMessage,
-                month: payrunMonth,
-                year: payrunYear
-            });
-
-            if (res.data.success) {
-                setEmailSuccess(`Successfully sent ${res.data.count} emails!`);
+            if (sentCount > 0) {
+                setEmailSuccess(`Successfully sent ${sentCount} email(s)!`);
             } else {
-                setError(res.data.error || 'Failed to send emails.');
+                setEmailSuccess('');
+            }
+            if (failedList.length > 0) {
+                setError(`Failed for ${failedList.length} employee(s): ${failedList.join('; ')}`);
             }
         } catch (err: any) {
             console.error(err);
