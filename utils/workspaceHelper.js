@@ -6,7 +6,14 @@ let synced = false;
 async function ensureWorkspaceTable() {
   const { XlWorkspaceTask } = require('../db');
   if (!synced) {
-    await XlWorkspaceTask.sync({ alter: true });
+    await XlWorkspaceTask.sync({ alter: true }).catch(() => {});
+    if (XlWorkspaceTask.sequelize && XlWorkspaceTask.sequelize.getDialect() === 'postgres') {
+      for (const col of ['title', 'assignedTo', 'meetingWith', 'meetLink']) {
+        await XlWorkspaceTask.sequelize
+          .query(`ALTER TABLE "xl_workspace_tasks" ALTER COLUMN "${col}" TYPE TEXT;`)
+          .catch(() => {});
+      }
+    }
     synced = true;
   }
 }
