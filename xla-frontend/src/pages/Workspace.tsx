@@ -4,7 +4,7 @@ import {
   Video, Calendar, Clock, Users, Plus, ExternalLink, Copy, Check,
   Send, MessageSquarePlus, Trash2, Edit3,
   RefreshCw, Search, RotateCcw, X, Table2, LayoutList, Mic, MicOff,
-  Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail, Maximize2, Minimize2
+  Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail, Maximize2, Minimize2, History
 } from 'lucide-react';
 
 const MONTH_NAMES = [
@@ -66,6 +66,52 @@ function buildGoogleCalendarUrl(m: any) {
   const emails = [m.assignedToEmail, m.meetingWithEmail].filter(Boolean).join(',');
   if (emails) params.set('add', emails);
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function getTaskHistoryEntries(meeting: any, task: any) {
+  const list: any[] = [];
+  const seen = new Set<string>();
+  const pushItem = (item: any) => {
+    const key = `${item.date || ''}|${String(item.discussion || '').trim().toLowerCase()}`;
+    if (!item.discussion && !item.date) return;
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(item);
+  };
+
+  if (Array.isArray(task.history)) {
+    task.history.forEach((h: any) => pushItem(h));
+  }
+
+  // Recover any older per-task logs from meeting.updatesLog
+  const prefix = `[${String(task.title || '').trim()}]`;
+  if (Array.isArray(meeting?.updatesLog)) {
+    [...meeting.updatesLog].reverse().forEach((log: any) => {
+      const text = String(log.discussion || '');
+      if (prefix.length > 2 && text.includes(prefix)) {
+        const cleaned = text.replace(prefix, '').replace(/^\s*\([^)]+\)\s*/, '').trim();
+        pushItem({
+          id: log.id,
+          date: log.meetingDate || (log.timestamp ? String(log.timestamp).split('T')[0] : task.followUpDate),
+          status: log.actionType === 'closed' ? 'closed' : 'continuing',
+          discussion: cleaned,
+          author: log.author || 'Admin',
+          timestamp: log.timestamp,
+        });
+      }
+    });
+  }
+
+  if (list.length === 0 && (task.nextDate || task.discussion)) {
+    pushItem({
+      id: 'latest',
+      date: task.nextDate || task.followUpDate,
+      status: task.status,
+      discussion: task.discussion || '',
+      author: '',
+    });
+  }
+  return list;
 }
 
 function getLoggedInXlaUser() {
@@ -155,8 +201,9 @@ export default function Workspace() {
   });
   const [savingReschedule, setSavingReschedule] = useState(false);
 
-  // Task Update Modal
+  // Task Update Modal & Vertical History Modal
   const [taskUpdateTarget, setTaskUpdateTarget] = useState<{ meeting: any; task: any } | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<{ meeting: any; task: any } | null>(null);
   const [taskUpdateForm, setTaskUpdateForm] = useState({
     status: 'continuing', followUpDate: '', frequency: '', nextDate: '',
     discussion: '', markedTo: ['Manager', 'Admin'], author: 'Admin', sendEmail: false, notifyEmails: '',
@@ -362,9 +409,9 @@ export default function Workspace() {
       followUpDate: task.followUpDate || meeting.meetingDate || todayStr,
       frequency: task.frequency || '',
       nextDate: task.nextDate || '',
-      discussion: task.discussion || '',
+      discussion: '',
       markedTo: Array.isArray(task.markedTo) && task.markedTo.length > 0 ? task.markedTo : ['Manager', 'Admin'],
-      author: 'Admin',
+      author: loggedInUser.name || 'Admin',
       sendEmail: false,
       notifyEmails: '',
     });
@@ -844,25 +891,33 @@ export default function Workspace() {
                         </td>
                         <td className="p-3">
                           {(() => {
-                            const entries = Array.isArray(t.history) && t.history.length > 0
-                              ? t.history
-                              : (t.nextDate || t.discussion ? [{ id: 'latest', date: t.nextDate || t.followUpDate, status: t.status, discussion: t.discussion }] : []);
+                            const entries = getTaskHistoryEntries(m, t);
                             if (entries.length === 0) return <span className="text-slate-500">-</span>;
                             return (
-                              <div className="flex gap-2 overflow-x-auto max-w-[340px] pb-1">
-                                {entries.map((h: any, hIdx: number) => (
-                                  <div key={h.id || hIdx} className="shrink-0 min-w-[140px] max-w-[200px] bg-slate-900/80 border border-slate-700/80 rounded-md px-2 py-1.5">
-                                    <div className="text-[10px] font-bold text-amber-300 flex items-center justify-between gap-1">
-                                      <span>{formatDDMMYYYY(h.date)}</span>
-                                      {h.author && <span className="text-[9px] text-slate-400 font-normal truncate">{h.author}</span>}
-                                    </div>
-                                    {h.discussion && (
-                                      <div className="text-[11px] text-slate-200 mt-0.5 leading-snug whitespace-normal break-words">
-                                        {h.discussion}
+                              <div className="flex items-start gap-2">
+                                <div className="flex gap-2 overflow-x-auto max-w-[300px] pb-1">
+                                  {entries.map((h: any, hIdx: number) => (
+                                    <div key={h.id || hIdx} className="shrink-0 min-w-[135px] max-w-[190px] bg-slate-900/80 border border-slate-700/80 rounded-md px-2 py-1.5">
+                                      <div className="text-[10px] font-bold text-amber-300 flex items-center justify-between gap-1">
+                                        <span>{formatDDMMYYYY(h.date)}</span>
+                                        {h.author && <span className="text-[9px] text-slate-400 font-normal truncate">{h.author}</span>}
                                       </div>
-                                    )}
-                                  </div>
-                                ))}
+                                      {h.discussion && (
+                                        <div className="text-[11px] text-slate-200 mt-0.5 leading-snug whitespace-normal break-words">
+                                          {h.discussion}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setHistoryTarget({ meeting: m, task: t })}
+                                  title="Open full vertical discussion history"
+                                  className="shrink-0 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 cursor-pointer"
+                                >
+                                  <History size={11} /> {entries.length}
+                                </button>
                               </div>
                             );
                           })()}
@@ -961,9 +1016,7 @@ export default function Workspace() {
                 <div className="space-y-1.5">
                   {(m.taskItems || []).map((t: any, idx: number) => {
                     const badge = getTaskBadge(t.status);
-                    const entries = Array.isArray(t.history) && t.history.length > 0
-                      ? t.history
-                      : (t.nextDate || t.discussion ? [{ id: 'latest', date: t.nextDate || t.followUpDate, status: t.status, discussion: t.discussion }] : []);
+                    const entries = getTaskHistoryEntries(m, t);
                     return (
                       <div key={t.id} className="bg-slate-900/40 border border-slate-800/80 rounded-lg px-3 py-2 space-y-1.5 text-xs">
                         <div className="flex flex-wrap justify-between items-center gap-2">
@@ -974,6 +1027,11 @@ export default function Workspace() {
                           </div>
                           <div className="flex items-center gap-2 text-[11px] text-slate-400">
                             <span>{t.frequency || formatDDMMYYYY(t.followUpDate)}</span>
+                            {entries.length > 0 && (
+                              <button onClick={() => setHistoryTarget({ meeting: m, task: t })} className="text-sky-300 hover:underline font-semibold flex items-center gap-1 cursor-pointer">
+                                <History size={11} /> History ({entries.length})
+                              </button>
+                            )}
                             {t.status !== 'closed' ? (
                               <button onClick={() => openTaskUpdateModal(m, t)} className="text-amber-300 hover:underline font-semibold cursor-pointer">Update</button>
                             ) : (
@@ -1206,6 +1264,63 @@ export default function Workspace() {
                 <button type="submit" disabled={savingTaskUpdate} className="bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-bold uppercase cursor-pointer">{savingTaskUpdate ? 'Saving...' : 'Save Task Update'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* TASK VERTICAL ACTIVITY HISTORY MODAL */}
+      {historyTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-lg p-4 sm:p-5 space-y-3 shadow-2xl my-4 max-h-[88vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-sky-400">Complete Task Activity &amp; Discussion Log</span>
+                <h3 className="text-sm sm:text-base font-bold text-white">{historyTarget.task.title}</h3>
+                <p className="text-[11px] text-slate-400">{historyTarget.meeting.title} • Assigned: {formatDDMMYYYY(historyTarget.task.followUpDate || historyTarget.meeting.meetingDate)}</p>
+              </div>
+              <button onClick={() => setHistoryTarget(null)} className="text-slate-400 hover:text-white cursor-pointer"><X size={18} /></button>
+            </div>
+            <div className="space-y-2.5">
+              {(() => {
+                const entries = getTaskHistoryEntries(historyTarget.meeting, historyTarget.task);
+                if (entries.length === 0) {
+                  return <p className="text-xs text-slate-400 py-6 text-center">No discussions recorded yet for this task.</p>;
+                }
+                return entries.map((h: any, idx: number) => {
+                  const st = getTaskBadge(h.status || 'continuing');
+                  return (
+                    <div key={h.id || idx} className="bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-1">
+                      <div className="flex flex-wrap justify-between items-center gap-2">
+                        <span className="text-xs font-bold text-amber-300">
+                          #{idx + 1} • {formatDDMMYYYY(h.date)}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {h.author && <span className="text-[10px] text-slate-400">By {h.author}</span>}
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.cls}`}>{st.label}</span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">{h.discussion || 'Status updated'}</p>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
+              {historyTarget.task.status !== 'closed' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = historyTarget;
+                    setHistoryTarget(null);
+                    openTaskUpdateModal(target.meeting, target.task);
+                  }}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  + Add New Update
+                </button>
+              )}
+              <button type="button" onClick={() => setHistoryTarget(null)} className="bg-slate-800 text-slate-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">Close</button>
+            </div>
           </div>
         </div>
       )}
