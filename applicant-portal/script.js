@@ -1484,6 +1484,9 @@ function injectReactWorkspaceSidebarTab() {
     if (!root) return;
 
     const buttons = Array.from(root.querySelectorAll('button'));
+    const manageLeaveBtn = buttons.find((b) => b.textContent && b.textContent.includes('Manage Leave'));
+    if (manageLeaveBtn) manageLeaveBtn.remove();
+
     const assignedTestsBtn = buttons.find((b) => b.textContent && b.textContent.includes('Assigned Tests'));
     if (!assignedTestsBtn || !assignedTestsBtn.parentElement) return;
 
