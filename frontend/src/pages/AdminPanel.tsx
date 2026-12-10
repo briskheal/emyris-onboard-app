@@ -1,5 +1,5 @@
 import React, { useState, Suspense, lazy } from 'react';
-import { Building2, Users, FileSignature, HelpCircle, ClipboardList, LogOut, FileSpreadsheet, Mic, Award, Menu, X, ChevronDown, ChevronUp, HandCoins, CheckSquare, Share2, Mail, Lock, Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
+import { Building2, Users, FileSignature, HelpCircle, ClipboardList, LogOut, FileSpreadsheet, Mic, Award, Menu, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, HandCoins, CheckSquare, Share2, Mail, Lock, Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
 import api from '../api/client';
 
 const CompanyProfile = lazy(() => import('../components/Admin/CompanyProfile'));
@@ -47,6 +47,7 @@ const AdminPanel: React.FC = () => {
 
   const [supportMenuExpanded, setSupportMenuExpanded] = useState(false);
   const [supportSubView, setSupportSubView] = useState('loan');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -283,11 +284,11 @@ const AdminPanel: React.FC = () => {
       <div style={{ display: 'flex', flex: 1, position: 'relative' }}>
         {/* Sidebar */}
         <aside className={`admin-sidebar ${mobileMenuOpen ? 'open' : ''}`} style={{ 
-          width: '260px', 
-          minWidth: '260px',
+          width: sidebarCollapsed ? '64px' : '260px', 
+          minWidth: sidebarCollapsed ? '64px' : '260px',
           background: '#0f172a', 
           borderRight: '1px solid var(--glass-border)', 
-          padding: '1.75rem 0.85rem', 
+          padding: sidebarCollapsed ? '1.25rem 0.5rem' : '1.75rem 0.85rem', 
           display: 'flex', 
           flexDirection: 'column', 
           flexShrink: 0,
@@ -296,10 +297,32 @@ const AdminPanel: React.FC = () => {
           position: 'sticky',
           top: 0,
           overflowY: 'auto',
-          overflowX: 'hidden'
+          overflowX: 'hidden',
+          transition: 'width 0.2s ease, min-width 0.2s ease, padding 0.2s ease'
         }}>
-        <h2 style={{ marginBottom: '0.25rem', paddingLeft: '0.5rem', color: 'var(--primary)', fontSize: '1.1rem' }}>Admin Portal</h2>
-        <p style={{ paddingLeft: '0.5rem', color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '1.75rem' }}>Emyris Biolifesciences</p>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: sidebarCollapsed ? 'center' : 'space-between', marginBottom: sidebarCollapsed ? '1.25rem' : '0.25rem', paddingLeft: sidebarCollapsed ? '0' : '0.5rem' }}>
+          {!sidebarCollapsed && <h2 style={{ margin: 0, color: 'var(--primary)', fontSize: '1.1rem', whiteSpace: 'nowrap' }}>Admin Portal</h2>}
+          <button
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            title={sidebarCollapsed ? 'Expand Sidebar (>)' : 'Collapse Sidebar (<)'}
+            style={{
+              background: 'rgba(255,255,255,0.06)',
+              border: '1px solid var(--glass-border)',
+              color: '#cbd5e1',
+              borderRadius: '6px',
+              width: '28px',
+              height: '28px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          </button>
+        </div>
+        {!sidebarCollapsed && <p style={{ paddingLeft: '0.5rem', color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '1.75rem' }}>Emyris Biolifesciences</p>}
         <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1, width: '100%' }}>
           {[
             { id: 'company', icon: <Building2 size={16} style={{ flexShrink: 0 }} />, label: 'Company Profile' },
@@ -333,24 +356,24 @@ const AdminPanel: React.FC = () => {
                 display: 'flex', 
                 alignItems: 'center', 
                 gap: '10px', 
-                justifyContent: 'flex-start', 
+                justifyContent: sidebarCollapsed ? 'center' : 'flex-start', 
                 textAlign: 'left',
                 fontSize: '0.82rem', 
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                padding: '10px 14px',
+                padding: sidebarCollapsed ? '10px 0' : '10px 14px',
                 width: '100%',
                 lineHeight: '1.2',
                 opacity: isRestricted ? 0.4 : 1,
                 cursor: isRestricted ? 'not-allowed' : 'pointer'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: sidebarCollapsed ? 'center' : 'flex-start', gap: '10px', flex: 1, overflow: 'hidden' }} title={item.label}>
                 {item.icon}
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>
+                {!sidebarCollapsed && <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>}
               </div>
-              {isRestricted && <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>🔒</span>}
+              {!sidebarCollapsed && isRestricted && <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>🔒</span>}
             </button>
           )})}
 
@@ -358,12 +381,20 @@ const AdminPanel: React.FC = () => {
           <div style={{ marginTop: '0.2rem' }}>
             <button
               className={`btn ${activeView === 'support' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setSupportMenuExpanded(!supportMenuExpanded)}
+              title="Support"
+              onClick={() => {
+                if (sidebarCollapsed) {
+                  setSidebarCollapsed(false);
+                  setSupportMenuExpanded(true);
+                } else {
+                  setSupportMenuExpanded(!supportMenuExpanded);
+                }
+              }}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 14px',
+                justifyContent: sidebarCollapsed ? 'center' : 'space-between',
+                padding: sidebarCollapsed ? '10px 0' : '10px 14px',
                 fontSize: '0.82rem',
                 width: '100%',
                 textAlign: 'left'
@@ -371,12 +402,12 @@ const AdminPanel: React.FC = () => {
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <HandCoins size={16} style={{ flexShrink: 0 }} />
-                Support
+                {!sidebarCollapsed && 'Support'}
               </div>
-              {supportMenuExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              {!sidebarCollapsed && (supportMenuExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
             </button>
 
-            {supportMenuExpanded && (
+            {!sidebarCollapsed && supportMenuExpanded && (
               <div style={{ paddingLeft: '2rem', display: 'flex', flexDirection: 'column', gap: '0.2rem', marginTop: '0.4rem' }}>
                 {[
                   { id: 'loan', label: 'Loan' },
@@ -417,20 +448,21 @@ const AdminPanel: React.FC = () => {
             display: 'flex', 
             alignItems: 'center', 
             gap: '10px', 
-            justifyContent: 'flex-start', 
+            justifyContent: sidebarCollapsed ? 'center' : 'flex-start', 
             textAlign: 'left',
             fontSize: '0.82rem',
-            padding: '10px 14px',
+            padding: sidebarCollapsed ? '10px 0' : '10px 14px',
             width: '100%',
             marginTop: 'auto' 
           }}
+          title="Logout"
         >
-          <LogOut size={16} style={{ flexShrink: 0 }} /> <span>Logout</span>
+          <LogOut size={16} style={{ flexShrink: 0 }} /> {!sidebarCollapsed && <span>Logout</span>}
         </button>
       </aside>
 
       {/* Main Content */}
-      <main style={{ flex: 1, padding: '2rem', overflowY: 'auto' }}>
+      <main style={{ flex: 1, minWidth: 0, padding: sidebarCollapsed ? '1.25rem' : '2rem', overflowY: 'auto' }}>
         <Suspense fallback={
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--text-secondary)' }}>
             <div style={{ padding: '2rem', background: 'var(--glass-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>

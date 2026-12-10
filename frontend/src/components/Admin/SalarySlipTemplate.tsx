@@ -172,9 +172,13 @@ const SalarySlipTemplate: React.FC<Props> = ({ data, preparedBy, sanctionedBy, m
                 {data.loanDetails && data.loanDetails.map((ld: any, i: number) => (
                   <div key={`loan-${i}`} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold'}}>{ld.name}</span> <span>: {f(ld.amount)}</span></div>
                 ))}
-                {data.advDetails && data.advDetails.map((ad: any, i: number) => (
-                  <div key={`adv-${i}`} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold'}}>{ad.name}</span> <span>: {f(ad.amount)}</span></div>
-                ))}
+                {parseFloat(advDed) > 0 && (
+                  data.advDetails && data.advDetails.length > 0 && Math.round(data.advDetails.reduce((s: number, ad: any) => s + (parseFloat(ad.amount) || 0), 0)) === parseFloat(advDed)
+                    ? data.advDetails.map((ad: any, i: number) => (
+                        <div key={`adv-${i}`} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold'}}>{ad.name || 'Salary Advance'}</span> <span>: {f(ad.amount)}</span></div>
+                      ))
+                    : <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}><span style={{fontWeight:'bold'}}>Salary Advance</span> <span>: {advDed}</span></div>
+                )}
               </td>
             </tr>
             <tr>

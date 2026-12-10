@@ -224,6 +224,16 @@ const PayrunSystem: React.FC = () => {
         setPreviews(updated);
     };
 
+    const handleSalAdvnChange = (index: number, valStr: string) => {
+        const val = Math.round(parseFloat(valStr) || 0);
+        const updated = [...previews];
+        const p = { ...updated[index] };
+        p.advDed = val;
+        p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
+        updated[index] = p;
+        setPreviews(updated);
+    };
+
     const handleEmailToggle = (index: number, checked: boolean) => {
         const updated = [...previews];
         updated[index].sendEmail = checked;
@@ -527,6 +537,7 @@ const PayrunSystem: React.FC = () => {
                                         <th style={{ textAlign: 'center', width: '100px' }}>PF Ded</th>
                                         <th style={{ textAlign: 'center', width: '100px' }}>Penalty Days</th>
                                         <th style={{ textAlign: 'center', width: '100px' }}>Expense</th>
+                                        <th style={{ textAlign: 'center', width: '100px' }}>Sal Advn</th>
                                         <th style={{ textAlign: 'right' }}>Final Net</th>
                                         <th style={{ textAlign: 'center' }}>Actions</th>
                                     </tr>
@@ -563,6 +574,9 @@ const PayrunSystem: React.FC = () => {
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
                                                 <input type="number" min="0" value={p.expense} onChange={(e) => handleExpenseChange(idx, e.target.value)} className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                            </td>
+                                            <td style={{ textAlign: 'center' }}>
+                                                <input type="number" min="0" value={p.advDed} onChange={(e) => handleSalAdvnChange(idx, e.target.value)} title="Salary Advance Deduction" className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'right', fontWeight: 'bold', fontSize: '1.05rem' }}>
                                                 {p.finalSalary}
