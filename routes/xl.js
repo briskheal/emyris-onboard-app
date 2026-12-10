@@ -16289,6 +16289,10 @@ router.put('/workspace/tasks/:id', async (req, res) => {
 
         if (body.action === 'delete_task_item') {
             const updatedTasks = currentTasks.filter((t) => t.id !== body.taskId);
+            if (updatedTasks.length === 0) {
+                await row.destroy();
+                return res.json({ success: true, deletedMeeting: true, meetingId: row._id });
+            }
             await row.update({ taskItems: JSON.stringify(updatedTasks) });
             return res.json({ success: true, meeting: serializeWorkspaceTask(row) });
         }

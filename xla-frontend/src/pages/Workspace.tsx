@@ -16,6 +16,29 @@ function toYYYYMMDD(y: number, m: number, d: number) {
   return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+function formatDDMMYYYY(dateStr?: string) {
+  if (!dateStr) return '-';
+  const clean = String(dateStr).split('T')[0];
+  const parts = clean.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
+function getLoggedInXlaUser() {
+  try {
+    const raw = sessionStorage.getItem('xla_user') || localStorage.getItem('xla_user');
+    if (raw) {
+      const u = JSON.parse(raw);
+      return {
+        name: u.name || u.fullName || u.username || 'Admin',
+        email: u.email || '',
+        id: u.employeeId || u.uid || u._id || '',
+      };
+    }
+  } catch {}
+  return { name: 'Admin', email: '', id: '' };
+}
+
 function getTaskBadge(status: string) {
   switch (status) {
     case 'closed':
@@ -53,6 +76,8 @@ export default function Workspace() {
   const [savingDefaultLink, setSavingDefaultLink] = useState(false);
   const [savedLinkNotice, setSavedLinkNotice] = useState(false);
 
+  const loggedInUser = useMemo(() => getLoggedInXlaUser(), []);
+
   // Create Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [savingNew, setSavingNew] = useState(false);
@@ -64,10 +89,10 @@ export default function Workspace() {
     title: '',
     meetingType: 'individual' as 'individual' | 'team',
     meetingMode: 'Google Meet' as 'Google Meet' | 'Concall' | 'Only Mail',
-    assignedTo: '',
-    assignedToEmail: '',
-    assignedToUserId: '',
-    meetingWith: 'Admin / Manager',
+    assignedTo: loggedInUser.name,
+    assignedToEmail: loggedInUser.email,
+    assignedToUserId: loggedInUser.id,
+    meetingWith: '',
     meetingWithEmail: '',
     meetingDate: todayStr,
     meetingTime: '10:00',
@@ -190,22 +215,34 @@ export default function Workspace() {
     );
   }, [users, userSearch]);
 
-  const toggleUserSelection = (u: any) => {
-    const uid = u.employeeId || u.uid || u._id;
-    const nextIds = selectedUserIds.includes(uid)
-      ? selectedUserIds.filter((id) => id !== uid)
-      : [...selectedUserIds, uid];
+  const applyParticipantIds = (nextIds: string[]) => {
     setSelectedUserIds(nextIds);
-
     const chosen = users.filter((x) => nextIds.includes(x.employeeId || x.uid || x._id));
     const names = chosen.map((x) => x.name || x.fullName).filter(Boolean).join(', ');
     const emails = chosen.map((x) => x.email).filter((e) => e && String(e).includes('@')).join(', ');
     setNewForm((prev) => ({
       ...prev,
-      assignedTo: names,
-      assignedToEmail: emails,
-      assignedToUserId: nextIds[0] || '',
+      meetingWith: names,
+      meetingWithEmail: emails,
     }));
+  };
+
+  const toggleUserSelection = (u: any) => {
+    const uid = u.employeeId || u.uid || u._id;
+    const nextIds = selectedUserIds.includes(uid)
+      ? selectedUserIds.filter((id) => id !== uid)
+      : [...selectedUserIds, uid];
+    applyParticipantIds(nextIds);
+  };
+
+  const toggleSelectAllUsers = () => {
+    const allFilteredIds = filteredUsers.map((u) => u.employeeId || u.uid || u._id);
+    const allSelected = allFilteredIds.length > 0 && allFilteredIds.every((id) => selectedUserIds.includes(id));
+    if (allSelected) {
+      applyParticipantIds(selectedUserIds.filter((id) => !allFilteredIds.includes(id)));
+    } else {
+      applyParticipantIds(Array.from(new Set([...selectedUserIds, ...allFilteredIds])));
+    }
   };
 
   const handleSaveDefaultMeetLink = async () => {
@@ -228,10 +265,10 @@ export default function Workspace() {
     e.preventDefault();
     setCreateError('');
     const effectiveTitle = newForm.title.trim() || newForm.taskItems.find((t) => t.title.trim())?.title.trim() || '';
+    const effectiveAssignedTo = newForm.assignedTo.trim() || loggedInUser.name || 'Admin';
+    const effectiveMeetingWith = newForm.meetingWith.trim() || 'Team';
     const missing: string[] = [];
     if (!effectiveTitle) missing.push('Meeting / Assignment Title (or at least 1 Task)');
-    if (!newForm.assignedTo.trim()) missing.push('Assigned To');
-    if (!newForm.meetingWith.trim()) missing.push('Meeting With');
     if (!newForm.meetingDate) missing.push('Assigned Date');
     if (!newForm.meetingTime) missing.push('Meeting Time');
     if (missing.length > 0) {
@@ -240,7 +277,13 @@ export default function Workspace() {
     }
     try {
       setSavingNew(true);
-      const res = await axios.post('/api/xl/workspace/tasks', { ...newForm, title: effectiveTitle });
+      const res = await axios.post('/api/xl/workspace/tasks', {
+        ...newForm,
+        title: effectiveTitle,
+        assignedTo: effectiveAssignedTo,
+        assignedToEmail: newForm.assignedToEmail || loggedInUser.email,
+        meetingWith: effectiveMeetingWith,
+      });
       if (res.data?.meeting) {
         setMeetings((prev) => [res.data.meeting, ...prev]);
       }
@@ -248,8 +291,8 @@ export default function Workspace() {
       setSelectedUserIds([]);
       setNewForm({
         title: '', meetingType: 'individual', meetingMode: 'Google Meet',
-        assignedTo: '', assignedToEmail: '', assignedToUserId: '',
-        meetingWith: 'Admin / Manager', meetingWithEmail: '',
+        assignedTo: loggedInUser.name, assignedToEmail: loggedInUser.email, assignedToUserId: loggedInUser.id,
+        meetingWith: '', meetingWithEmail: '',
         meetingDate: todayStr, meetingTime: '10:00',
         meetLink: defaultMeetLink, agenda: '', markedTo: ['Admin'], sendInvite: true,
         taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
@@ -303,7 +346,9 @@ export default function Workspace() {
       const res = await axios.put(`/api/xl/workspace/tasks/${meetingId}`, {
         action: 'delete_task_item', taskId,
       });
-      if (res.data?.meeting) {
+      if (res.data?.deletedMeeting) {
+        setMeetings((prev) => prev.filter((m) => m.id !== meetingId));
+      } else if (res.data?.meeting) {
         setMeetings((prev) => prev.map((m) => (m.id === meetingId ? res.data.meeting : m)));
       }
     } catch {}
@@ -483,17 +528,20 @@ export default function Workspace() {
   const itemsByDate = useMemo(() => {
     const map: Record<string, any[]> = {};
     filteredMeetings.forEach((m) => {
-      if (m.meetingDate) {
-        if (!map[m.meetingDate]) map[m.meetingDate] = [];
-        map[m.meetingDate].push({ type: 'meeting', meeting: m });
-      }
-      (m.taskItems || []).forEach((t: any) => {
-        const dt = t.nextDate || t.followUpDate;
+      const tasks = m.taskItems || [];
+      let hasTaskOnMeetingDate = false;
+      tasks.forEach((t: any) => {
+        const dt = t.nextDate || t.followUpDate || m.meetingDate;
+        if (dt === m.meetingDate) hasTaskOnMeetingDate = true;
         if (dt) {
           if (!map[dt]) map[dt] = [];
           map[dt].push({ type: 'task', meeting: m, task: t });
         }
       });
+      if (m.meetingDate && !hasTaskOnMeetingDate) {
+        if (!map[m.meetingDate]) map[m.meetingDate] = [];
+        map[m.meetingDate].push({ type: 'meeting', meeting: m });
+      }
     });
     return map;
   }, [filteredMeetings]);
@@ -648,7 +696,7 @@ export default function Workspace() {
           <div className="lg:col-span-4 bg-[#1e293b] border border-slate-800 rounded-xl p-4 space-y-3">
             <div>
               <span className="text-[10px] font-bold uppercase text-amber-400">Day Flow Screen</span>
-              <h3 className="text-sm font-bold text-white">{selectedDate}</h3>
+              <h3 className="text-sm font-bold text-white">{formatDDMMYYYY(selectedDate)}</h3>
               <p className="text-xs text-slate-400">{dayEntries.length} scheduled meeting(s) / task follow-up(s)</p>
             </div>
             <div className="space-y-2 max-h-96 overflow-y-auto">
@@ -708,12 +756,12 @@ export default function Workspace() {
                           <div className="text-[11px] text-slate-400">{m.assignedTo}</div>
                         </td>
                         <td className="p-3 text-slate-200">{t.title}</td>
-                        <td className="p-3 text-slate-300">{t.followUpDate}</td>
+                        <td className="p-3 text-slate-300">{formatDDMMYYYY(t.followUpDate)}</td>
                         <td className="p-3 text-slate-400">{t.frequency || '-'}</td>
                         <td className="p-3">
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
                         </td>
-                        <td className="p-3 text-amber-300">{t.nextDate || '-'}</td>
+                        <td className="p-3 text-amber-300">{t.nextDate ? formatDDMMYYYY(t.nextDate) : '-'}</td>
                         <td className="p-3">
                           <div className="flex items-center gap-1.5">
                             <button onClick={() => openTaskUpdateModal(m, t)} className="bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer">Update</button>
@@ -757,7 +805,7 @@ export default function Workspace() {
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300">
                       <span><strong className="text-slate-400">Assigned To:</strong> {m.assignedTo}</span>
                       <span><strong className="text-slate-400">With:</strong> {m.meetingWith}</span>
-                      <span className="text-amber-300 font-semibold flex items-center gap-1"><Calendar size={12} /> {m.meetingDate}</span>
+                      <span className="text-amber-300 font-semibold flex items-center gap-1"><Calendar size={12} /> {formatDDMMYYYY(m.meetingDate)}</span>
                       <span className="text-amber-300 font-semibold flex items-center gap-1"><Clock size={12} /> {m.meetingTime}</span>
                     </div>
                   </div>
@@ -807,7 +855,7 @@ export default function Workspace() {
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
                         </div>
                         <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                          <span>{t.frequency || t.followUpDate}</span>
+                          <span>{t.frequency || formatDDMMYYYY(t.followUpDate)}</span>
                           <button onClick={() => openTaskUpdateModal(m, t)} className="text-amber-300 hover:underline font-semibold cursor-pointer">Update</button>
                         </div>
                       </div>
@@ -840,7 +888,7 @@ export default function Workspace() {
       {/* CREATE MODAL */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-2xl p-4 sm:p-5 space-y-3 shadow-2xl my-4">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-2xl p-4 sm:p-5 space-y-3 shadow-2xl my-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                 <Video size={18} className="text-amber-400" /> Schedule Meeting &amp; Assign Tasks
@@ -864,17 +912,28 @@ export default function Workspace() {
                   ))}
                 </div>
 
-                {/* Multi-select Users */}
+                {/* Auto-filled Assigned By / Assignee from Portal Login */}
+                <div className="md:col-span-2 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2 flex flex-wrap justify-between items-center gap-2 text-xs">
+                  <span><strong className="text-slate-400 uppercase text-[10px]">Assigned By:</strong> <span className="text-white font-semibold">{newForm.assignedTo || loggedInUser.name}</span></span>
+                  { (newForm.assignedToEmail || loggedInUser.email) && (
+                    <span className="text-emerald-300 font-mono text-[11px]">{newForm.assignedToEmail || loggedInUser.email}</span>
+                  )}
+                </div>
+
+                {/* Multi-select Participants Dropdown (Individual or All) */}
                 <div className="md:col-span-2 relative space-y-1">
-                  <label className="text-[11px] font-bold text-amber-400 uppercase">Select Employee(s) / Team</label>
+                  <label className="text-[11px] font-bold text-amber-400 uppercase">Select Participants / Employees (Individual or All)</label>
                   <button type="button" onClick={() => setUserDropdownOpen(!userDropdownOpen)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-left text-slate-200 flex justify-between items-center cursor-pointer">
-                    <span>{selectedUserIds.length > 0 ? `${selectedUserIds.length} employee(s) selected` : 'Pick employees to auto-fill Name & Email...'}</span>
-                    <Users size={14} className="text-slate-400" />
+                    <span className="truncate">{selectedUserIds.length > 0 ? `${selectedUserIds.length} participant(s) selected: ${newForm.meetingWith}` : 'Tick individual employees or Select All...'}</span>
+                    <Users size={14} className="text-slate-400 shrink-0" />
                   </button>
                   {userDropdownOpen && (
-                    <div className="absolute z-30 w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg p-2 max-h-44 overflow-y-auto shadow-xl space-y-1">
+                    <div className="absolute z-30 w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg p-2 max-h-48 overflow-y-auto shadow-xl space-y-1">
                       <div className="flex items-center gap-1.5 mb-1">
                         <input value={userSearch} onChange={(e) => setUserSearch(e.target.value)} placeholder="Search employee..." className="flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-white" />
+                        <button type="button" onClick={toggleSelectAllUsers} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-[11px] font-bold px-2 py-1 rounded cursor-pointer">
+                          {filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.includes(u.employeeId || u.uid || u._id)) ? 'Clear All' : 'Select All'}
+                        </button>
                         <button type="button" onClick={() => setUserDropdownOpen(false)} className="bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-1 rounded cursor-pointer">Done</button>
                       </div>
                       {filteredUsers.map((u) => {
@@ -893,20 +952,12 @@ export default function Workspace() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase">Assigned To *</label>
-                  <input value={newForm.assignedTo} onChange={(e) => setNewForm({ ...newForm, assignedTo: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase">Assignee Email(s)</label>
-                  <input value={newForm.assignedToEmail} onChange={(e) => setNewForm({ ...newForm, assignedToEmail: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase">Meeting With *</label>
-                  <input value={newForm.meetingWith} onChange={(e) => setNewForm({ ...newForm, meetingWith: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Participant Name(s)</label>
+                  <input value={newForm.meetingWith} onChange={(e) => setNewForm({ ...newForm, meetingWith: e.target.value })} placeholder="Selected participants..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-400 uppercase">Participant Email(s)</label>
-                  <input value={newForm.meetingWithEmail} onChange={(e) => setNewForm({ ...newForm, meetingWithEmail: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                  <input value={newForm.meetingWithEmail} onChange={(e) => setNewForm({ ...newForm, meetingWithEmail: e.target.value })} placeholder="Auto-filled participant emails..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-400 uppercase">Assigned Date *</label>

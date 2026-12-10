@@ -1362,13 +1362,19 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
             return '<span style="background:rgba(14,165,233,0.18);color:#7dd3fc;border:1px solid rgba(14,165,233,0.45);padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;">Scheduled</span>';
         };
 
+        const fmtDmy = (d) => {
+            if (!d) return '';
+            const p = String(d).split('T')[0].split('-');
+            return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : d;
+        };
+
         listEl.innerHTML = _empWorkspaceMeetings.map((m) => `
             <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:12px;margin-bottom:10px;">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
                     <div>
                         <strong style="color:#fff;font-size:0.95rem;">${m.title}</strong>
                         <div style="font-size:0.78rem;color:#cbd5e1;margin-top:3px;">
-                            <span style="color:#fcd34d;">📅 ${m.meetingDate} • ⏰ ${m.meetingTime}</span>
+                            <span style="color:#fcd34d;">📅 ${fmtDmy(m.meetingDate)} • ⏰ ${m.meetingTime}</span>
                             ${m.region ? ` • <span style="color:#6ee7b7;">${m.region}</span>` : ''}
                         </div>
                     </div>
@@ -1383,7 +1389,7 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
                                 ${pill(t.status)}
                             </div>
                             <div style="font-size:0.74rem;color:#94a3b8;margin-top:3px;">
-                                Due: ${t.nextDate || t.followUpDate || m.meetingDate} ${t.frequency ? '• ' + t.frequency : ''}
+                                Due: ${fmtDmy(t.nextDate || t.followUpDate || m.meetingDate)} ${t.frequency ? '• ' + t.frequency : ''}
                                 ${t.discussion ? '• Note: ' + t.discussion : ''}
                             </div>
                         </div>
