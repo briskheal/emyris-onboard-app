@@ -1596,10 +1596,11 @@ async function openEmpScheduleModal() {
         }
         const box = document.getElementById('empSchedEmpBox');
         if (box) {
-            box.innerHTML = `<div style="display:flex;gap:6px;margin-bottom:6px;">
+            box.innerHTML = `<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center;">
                 <input id="empSchedSearch" oninput="filterEmpSchedList()" placeholder="Search employee..." style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;" />
                 <button type="button" onclick="toggleAllEmpSched()" style="background:#1e293b;border:1px solid #475569;color:#fcd34d;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;">Select All</button>
-            </div><div id="empSchedListItems" style="display:grid;gap:3px;"></div>`;
+                <button type="button" onclick="document.getElementById('empSchedListItems').style.display=document.getElementById('empSchedListItems').style.display==='none'?'grid':'none';this.textContent=this.textContent==='Done'?'Show':'Done';" style="background:#059669;border:none;color:#fff;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;">Done</button>
+            </div><div id="empSchedSelectedSummary" style="font-size:11px;color:#6ee7b7;margin-bottom:4px;"></div><div id="empSchedListItems" style="display:grid;gap:3px;"></div>`;
             filterEmpSchedList();
         }
     } catch {}
@@ -1623,6 +1624,11 @@ function toggleEmpSchedId(id) {
     _empSchedSelectedIds = _empSchedSelectedIds.includes(id)
         ? _empSchedSelectedIds.filter((x) => x !== id)
         : [..._empSchedSelectedIds, id];
+    const sumEl = document.getElementById('empSchedSelectedSummary');
+    if (sumEl) {
+        const names = _empSchedEmployees.filter((e) => _empSchedSelectedIds.includes(e.id)).map((e) => e.name);
+        sumEl.textContent = names.length > 0 ? `Selected (${names.length}): ${names.join(', ')}` : '';
+    }
 }
 
 function toggleAllEmpSched() {
@@ -1630,6 +1636,11 @@ function toggleAllEmpSched() {
         _empSchedSelectedIds = [];
     } else {
         _empSchedSelectedIds = _empSchedEmployees.map((e) => e.id);
+    }
+    const sumEl = document.getElementById('empSchedSelectedSummary');
+    if (sumEl) {
+        const names = _empSchedEmployees.filter((e) => _empSchedSelectedIds.includes(e.id)).map((e) => e.name);
+        sumEl.textContent = names.length > 0 ? `Selected (${names.length}): ${names.join(', ')}` : '';
     }
     filterEmpSchedList();
 }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import axios from 'axios';
 import {
-  Video, Calendar, Clock, Users, Plus, ExternalLink, Copy, Check,
+  Video, Calendar, Clock, Plus, ExternalLink, Copy, Check,
   Send, MessageSquarePlus, Trash2, Edit3,
   RefreshCw, Search, RotateCcw, X, Table2, LayoutList, Mic, MicOff,
   Sparkles, FileText, ChevronLeft, ChevronRight, PhoneCall, Mail, Maximize2, Minimize2, History, Share2
@@ -1132,23 +1132,36 @@ export default function Workspace() {
                   )}
                 </div>
 
-                {/* Multi-select Participants Dropdown (Individual or All) */}
-                <div className="md:col-span-2 relative space-y-1">
-                  <label className="text-[11px] font-bold text-amber-400 uppercase">Select Participants / Employees (Individual or All)</label>
-                  <button type="button" onClick={() => setUserDropdownOpen(!userDropdownOpen)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-left text-slate-200 flex justify-between items-center cursor-pointer">
-                    <span className="truncate">{selectedUserIds.length > 0 ? `${selectedUserIds.length} participant(s) selected: ${newForm.meetingWith}` : 'Tick individual employees or Select All...'}</span>
-                    <Users size={14} className="text-slate-400 shrink-0" />
-                  </button>
+                {/* Inline Search & Multi-select Participants (Individual or All) */}
+                <div className="md:col-span-2 relative space-y-1.5">
+                  <div className="flex justify-between items-center">
+                    <label className="text-[11px] font-bold text-amber-400 uppercase">Select Participants / Employees (Individual or All)</label>
+                    {selectedUserIds.length > 0 && (
+                      <span className="text-[10px] font-bold text-emerald-300">{selectedUserIds.length} selected</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={userSearch}
+                      onFocus={() => setUserDropdownOpen(true)}
+                      onChange={(e) => { setUserSearch(e.target.value); setUserDropdownOpen(true); }}
+                      placeholder="Type name or email to search & tick participants..."
+                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                    <button type="button" onClick={toggleSelectAllUsers} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-[11px] font-bold px-2.5 py-2 rounded-lg cursor-pointer whitespace-nowrap">
+                      {filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.includes(u.employeeId || u.uid || u._id)) ? 'Clear All' : 'Select All'}
+                    </button>
+                    {userDropdownOpen && (
+                      <button type="button" onClick={() => setUserDropdownOpen(false)} className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap">
+                        Done
+                      </button>
+                    )}
+                  </div>
                   {userDropdownOpen && (
-                    <div className="absolute z-30 w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg p-2 max-h-48 overflow-y-auto shadow-xl space-y-1">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <input value={userSearch} onChange={(e) => setUserSearch(e.target.value)} placeholder="Search employee..." className="flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-white" />
-                        <button type="button" onClick={toggleSelectAllUsers} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-[11px] font-bold px-2 py-1 rounded cursor-pointer">
-                          {filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.includes(u.employeeId || u.uid || u._id)) ? 'Clear All' : 'Select All'}
-                        </button>
-                        <button type="button" onClick={() => setUserDropdownOpen(false)} className="bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-1 rounded cursor-pointer">Done</button>
-                      </div>
-                      {filteredUsers.map((u) => {
+                    <div className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 max-h-40 overflow-y-auto shadow-xl space-y-1">
+                      {filteredUsers.length === 0 ? (
+                        <div className="text-xs text-slate-500 px-2 py-1">No matching employees</div>
+                      ) : filteredUsers.map((u) => {
                         const uid = u.employeeId || u.uid || u._id;
                         const checked = selectedUserIds.includes(uid);
                         return (

@@ -877,25 +877,32 @@ export default function ManagerWorkspace() {
                 <span style={{ color: '#6ee7b7', fontFamily: 'monospace', fontSize: '11px' }}>{newForm.assignedToEmail || user.email}</span>
               </div>
 
-              {/* All Active Employees Dropdown (Individual or Select All) */}
+              {/* Inline Search & All Active Employees (Individual or Select All) */}
               <div style={{ position: 'relative', minWidth: 0 }}>
-                <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 700 }}>SELECT PARTICIPANTS / EMPLOYEES (INDIVIDUAL OR ALL — {employees.length})</label>
-                <button type="button" onClick={() => setEmpDropdownOpen(!empDropdownOpen)} style={{ ...inputStyle, marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', cursor: 'pointer', textAlign: 'left', overflow: 'hidden' }}>
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {selectedIds.length > 0 ? `${selectedIds.length} employee(s) selected` : 'Tick individual employees or Select All...'}
-                  </span>
-                  <Users size={14} color="#94a3b8" style={{ flexShrink: 0 }} />
-                </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                  <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 700 }}>SELECT PARTICIPANTS / EMPLOYEES (INDIVIDUAL OR ALL — {employees.length})</label>
+                  {selectedIds.length > 0 && <span style={{ fontSize: '10px', fontWeight: 700, color: '#6ee7b7' }}>{selectedIds.length} selected</span>}
+                </div>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <input
+                    value={empSearch}
+                    onFocus={() => setEmpDropdownOpen(true)}
+                    onChange={(e) => { setEmpSearch(e.target.value); setEmpDropdownOpen(true); }}
+                    placeholder="Type name or email to search & tick..."
+                    style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+                  />
+                  <button type="button" onClick={toggleSelectAllEmployees} style={{ background: '#1e293b', border: '1px solid #475569', color: '#fcd34d', borderRadius: '6px', padding: '7px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    {filteredEmployees.length > 0 && filteredEmployees.every((e) => selectedIds.includes(e.id)) ? 'Clear All' : 'Select All'}
+                  </button>
+                  {empDropdownOpen && (
+                    <button type="button" onClick={() => setEmpDropdownOpen(false)} style={{ background: '#059669', border: 'none', color: '#fff', borderRadius: '6px', padding: '7px 11px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>Done</button>
+                  )}
+                </div>
                 {empDropdownOpen && (
-                  <div style={{ position: 'absolute', zIndex: 30, left: 0, right: 0, width: '100%', boxSizing: 'border-box', marginTop: '4px', background: '#020617', border: '1px solid #475569', borderRadius: '8px', padding: '8px', maxHeight: '200px', overflowY: 'auto', overflowX: 'hidden', boxShadow: '0 10px 25px rgba(0,0,0,0.6)' }}>
-                    <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
-                      <input value={empSearch} onChange={(e) => setEmpSearch(e.target.value)} placeholder="Search employee..." style={{ ...inputStyle, flex: 1, padding: '5px 8px' }} />
-                      <button type="button" onClick={toggleSelectAllEmployees} style={{ background: '#1e293b', border: '1px solid #475569', color: '#fcd34d', borderRadius: '6px', padding: '4px 8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
-                        {filteredEmployees.length > 0 && filteredEmployees.every((e) => selectedIds.includes(e.id)) ? 'Clear All' : 'Select All'}
-                      </button>
-                      <button type="button" onClick={() => setEmpDropdownOpen(false)} style={{ background: '#059669', border: 'none', color: '#fff', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Done</button>
-                    </div>
-                    {filteredEmployees.map((emp) => (
+                  <div style={{ width: '100%', boxSizing: 'border-box', marginTop: '6px', background: '#020617', border: '1px solid #475569', borderRadius: '8px', padding: '8px', maxHeight: '170px', overflowY: 'auto', overflowX: 'hidden' }}>
+                    {filteredEmployees.length === 0 ? (
+                      <div style={{ fontSize: '12px', color: '#64748b', padding: '4px' }}>No matching employees</div>
+                    ) : filteredEmployees.map((emp) => (
                       <label key={emp.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 6px', fontSize: '12px', cursor: 'pointer' }}>
                         <input type="checkbox" checked={selectedIds.includes(emp.id)} onChange={() => toggleEmployee(emp)} />
                         <span style={{ color: '#fff', fontWeight: 600 }}>{getDisplayName(emp)}</span>
