@@ -496,38 +496,38 @@ export default function Workspace() {
   return (
     <div className={isFullScreen ? 'fixed inset-0 z-50 bg-[#0f172a] text-slate-200 p-3 sm:p-5 space-y-4 overflow-y-auto' : 'min-h-screen bg-[#0f172a] text-slate-200 p-3 sm:p-5 space-y-4 rounded-xl'}>
       {/* Header Card */}
-      <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
-        <div>
-          <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-            <Video size={20} className="text-amber-400" /> Workspace — Meetings &amp; Task Assignment
+      <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-3.5 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3">
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            <Video size={18} className="text-amber-400 shrink-0" /> Workspace — Meetings &amp; Task Assignment
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-[11px] text-slate-400 mt-0.5 truncate">
             Schedule Google Meet / Concall / Mail reminders, assign tasks to employees, capture meeting notes, and track completion.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => setActiveView('calendar')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer ${activeView === 'calendar' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
-            <Calendar size={13} /> Calendar Flow
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0">
+          <button onClick={() => setActiveView('calendar')} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 border whitespace-nowrap cursor-pointer ${activeView === 'calendar' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
+            <Calendar size={12} /> Calendar Flow
           </button>
-          <button onClick={() => setActiveView('sheet')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer ${activeView === 'sheet' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
-            <Table2 size={13} /> Task Flow Sheet
+          <button onClick={() => setActiveView('sheet')} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 border whitespace-nowrap cursor-pointer ${activeView === 'sheet' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
+            <Table2 size={12} /> Task Flow Sheet
           </button>
-          <button onClick={() => setActiveView('meetings')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer ${activeView === 'meetings' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
-            <LayoutList size={13} /> Meeting Cards ({meetings.length})
+          <button onClick={() => setActiveView('meetings')} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 border whitespace-nowrap cursor-pointer ${activeView === 'meetings' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300'}`}>
+            <LayoutList size={12} /> Meeting Cards ({meetings.length})
           </button>
           <button
             onClick={() => { setCreateError(''); setShowCreateModal(true); }}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
-            <Plus size={14} /> Schedule / Assign
+            <Plus size={13} /> Schedule / Assign
           </button>
           <button
             onClick={() => setIsFullScreen((f) => !f)}
             title={isFullScreen ? 'Exit Full Screen' : 'Expand Workspace Full Screen'}
-            className="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+            className="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
-            {isFullScreen ? <><Minimize2 size={13} /> Exit Full</> : <><Maximize2 size={13} /> Full Screen</>}
+            {isFullScreen ? <><Minimize2 size={12} /> Exit Full</> : <><Maximize2 size={12} /> Full Screen</>}
           </button>
         </div>
       </div>
