@@ -1509,7 +1509,7 @@ function openEmpTaskHistoryModal(meetingId, taskId) {
     modal.id = 'empWsHistoryModal';
     modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.75);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;';
     modal.innerHTML = `
-        <div style="background:#1e293b;border:1px solid #334155;border-radius:14px;width:100%;max-width:480px;margin:16px auto;max-height:86vh;overflow-y:auto;padding:18px;color:#f8fafc;">
+        <div id="empWsHistoryCard" style="background:#1e293b;border:1px solid #334155;border-radius:14px;width:100%;max-width:480px;margin:16px auto;max-height:86vh;overflow-y:auto;padding:18px;color:#f8fafc;box-sizing:border-box;">
             <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:8px;margin-bottom:12px;">
                 <div>
                     <div style="font-size:10px;color:#38bdf8;font-weight:700;text-transform:uppercase;">Task Discussion History</div>
@@ -1553,7 +1553,7 @@ async function openEmpScheduleModal() {
     modal.id = 'empWsScheduleModal';
     modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.75);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;';
     modal.innerHTML = `
-        <div style="background:#1e293b;border:1px solid #334155;border-radius:14px;width:100%;max-width:600px;margin:12px auto;max-height:90vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px;color:#f8fafc;">
+        <div id="empWsScheduleCard" style="background:#1e293b;border:1px solid #334155;border-radius:14px;width:100%;max-width:600px;margin:12px auto;max-height:90vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px;color:#f8fafc;">
             <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:10px;margin-bottom:12px;">
                 <div>
                     <div style="font-size:10px;color:#34d399;font-weight:700;text-transform:uppercase;">Team Meeting • Auto-Marked to Admin</div>
@@ -1678,11 +1678,11 @@ function renderEmpSchedTaskRows() {
     const el = document.getElementById('empSchedTaskRows');
     if (!el) return;
     el.innerHTML = _empSchedTasks.map((t, idx) => `
-        <div style="display:grid;grid-template-columns:20px minmax(0,1fr) 115px 88px;gap:6px;align-items:center;">
+        <div class="emp-sched-task-row" style="display:grid;grid-template-columns:20px minmax(0,1fr) 115px 88px;gap:6px;align-items:center;">
             <span style="font-size:11px;color:#94a3b8;">${idx + 1}.</span>
-            <input value="${(t.title || '').replace(/"/g, '&quot;')}" oninput="_empSchedTasks[${idx}].title=this.value" placeholder="Task description..." style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;" />
-            <input type="date" value="${t.followUpDate || ''}" onchange="_empSchedTasks[${idx}].followUpDate=this.value" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;" />
-            <select onchange="_empSchedTasks[${idx}].frequency=this.value" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;">
+            <input value="${(t.title || '').replace(/"/g, '&quot;')}" oninput="_empSchedTasks[${idx}].title=this.value" placeholder="Task description..." style="width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;" />
+            <input type="date" value="${t.followUpDate || ''}" onchange="_empSchedTasks[${idx}].followUpDate=this.value" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;" />
+            <select onchange="_empSchedTasks[${idx}].frequency=this.value" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:11px;">
                 <option value="" ${!t.frequency ? 'selected' : ''}>Once</option>
                 <option value="Daily" ${t.frequency === 'Daily' ? 'selected' : ''}>Daily</option>
                 <option value="Weekly" ${t.frequency === 'Weekly' ? 'selected' : ''}>Weekly</option>
@@ -1971,6 +1971,10 @@ function injectReactWorkspaceSidebarTab() {
                 .emp-ws-mobile-cards { display: grid !important; }
                 .emp-ws-mobile-bar { display: flex !important; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: #1e293b; border: 1px solid rgba(16,185,129,0.45); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; }
                 .emp-ws-desktop-tip { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.45); color: #fde68a; border-radius: 8px; padding: 8px 11px; font-size: 11px; margin-bottom: 10px; }
+                #empWsScheduleModal, #empWsHistoryModal, #empWsUpdateModal { padding: 0 !important; }
+                #empWsScheduleCard, #empWsHistoryCard, #empWsUpdateCard { max-width: 100% !important; width: 100% !important; min-height: 100dvh !important; max-height: none !important; margin: 0 !important; border-radius: 0 !important; border: none !important; overflow: visible !important; padding: 14px !important; }
+                .emp-sched-task-row { grid-template-columns: 18px minmax(0, 1fr) !important; }
+                .emp-sched-task-meta { grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
             }
         `;
         document.head.appendChild(styleEl);
