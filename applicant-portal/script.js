@@ -1550,12 +1550,35 @@ function injectReactWorkspaceSidebarTab() {
     const mainEl = root.querySelector('main');
     const contentCol = mainEl ? mainEl.firstElementChild : null;
 
+    // Inject sharp XLA-matching typography across Applicant Portal & Assigned Tasks
+    if (!document.getElementById('empWsSharpTypography')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'empWsSharpTypography';
+        styleEl.textContent = `
+            #react-applicant-root, #react-applicant-root * {
+                font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif !important;
+                -webkit-font-smoothing: antialiased;
+                -moz-osx-font-smoothing: grayscale;
+            }
+            #react-applicant-root aside h2 { font-size: 0.98rem !important; font-weight: 700 !important; letter-spacing: -0.01em; }
+            #react-applicant-root aside p { font-size: 0.72rem !important; }
+            #react-applicant-root aside button { font-size: 0.8rem !important; padding: 8px 12px !important; font-weight: 600 !important; }
+            #react-applicant-root main h2 { font-size: 1.15rem !important; font-weight: 700 !important; letter-spacing: -0.01em; }
+            #react-applicant-root main h3 { font-size: 0.95rem !important; font-weight: 700 !important; }
+            #empWsReactPanel, #employeeWorkspaceTasksSection { font-size: 0.8rem !important; }
+            #empWsReactPanel h3, #employeeWorkspaceTasksSection h3 { font-size: 0.95rem !important; font-weight: 700 !important; }
+            #empWsReactPanel strong, #employeeWorkspaceTasksSection strong { font-size: 0.82rem !important; font-weight: 600 !important; }
+            #empWsReactPanel .btn, #employeeWorkspaceTasksSection .btn { font-size: 0.74rem !important; padding: 5px 10px !important; font-weight: 600 !important; }
+        `;
+        document.head.appendChild(styleEl);
+    }
+
     const wsBtn = document.createElement('button');
     wsBtn.id = 'empWsSidebarBtn';
     wsBtn.type = 'button';
     const inactiveRef = buttons.find((b) => b.textContent && b.textContent.includes('Confirmation Process')) || assignedTestsBtn;
     wsBtn.style.cssText = inactiveRef.style.cssText;
-    wsBtn.style.fontFamily = "'Montserrat', sans-serif";
+    wsBtn.style.fontFamily = "'Inter', system-ui, -apple-system, sans-serif";
     wsBtn.style.background = 'transparent';
     wsBtn.style.border = 'none';
     wsBtn.innerHTML = `📋 <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Assigned Tasks</span> <span id="empWsBadgeCount" style="display:none;background:#10b981;color:#fff;padding:1px 7px;border-radius:12px;font-size:0.72rem;margin-left:auto;font-weight:800;">0</span>`;
@@ -1675,7 +1698,7 @@ function injectReactWorkspaceSidebarTab() {
         if (!panel) {
             panel = document.createElement('div');
             panel.id = 'empWsReactPanel';
-            panel.style.cssText = "font-family:'Montserrat',sans-serif;background:#0f172a;border:1px solid rgba(16,185,129,0.4);border-radius:14px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,0.4);margin-top:8px;";
+            panel.style.cssText = "font-family:'Inter',system-ui,-apple-system,sans-serif;background:#0f172a;border:1px solid rgba(16,185,129,0.4);border-radius:14px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,0.4);margin-top:8px;";
             targetCol.appendChild(panel);
         }
         panel.style.display = 'block';
