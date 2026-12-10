@@ -55,9 +55,8 @@ const PayrunSystem: React.FC = () => {
     
     const handleSyncCRM = () => {
         if (isFinalized) {
-            if (!confirm('This month is already finalized. Syncing with the live CRM will overwrite your saved data with fresh attendance data. Proceed?')) {
-                return;
-            }
+            alert('This month is finalized and locked. Click "Reset Month" if you need to recalculate.');
+            return;
         }
         fetchPreview(true);
     };
@@ -574,7 +573,8 @@ const PayrunSystem: React.FC = () => {
     };
 
     const wipePayrun = async () => {
-        if (!confirm(`Are you sure you want to completely erase ALL finalized payslips for ${payrunMonth} ${payrunYear}? This action cannot be undone.`)) return;
+        if (!confirm(`Are you sure you want to reset ALL finalized payslips and saved row edits for ${payrunMonth} ${payrunYear}?`)) return;
+        if (!confirm(`FINAL CONFIRMATION: This will permanently erase ${payrunMonth} ${payrunYear} payroll data and unlock all rows. Click OK to confirm Reset.`)) return;
         setWiping(true);
         setError('');
         
@@ -585,7 +585,8 @@ const PayrunSystem: React.FC = () => {
                 year: payrunYear
             });
             if (res.data.success) {
-                setEmailSuccess(`Successfully wiped payrun data for ${payrunMonth} ${payrunYear}!`);
+                setEmailSuccess(`Successfully reset payrun data for ${payrunMonth} ${payrunYear}!`);
+                setIsFinalized(false);
                 if (res.data.zeroedPreviews) {
                     setPreviews(res.data.zeroedPreviews);
                 } else {
@@ -669,7 +670,7 @@ const PayrunSystem: React.FC = () => {
                             FINALIZED
                         </div>
                     )}
-                    <button onClick={handleSyncCRM} disabled={loadingPreview} className="btn btn-primary" style={{ padding: '6px 14px', fontSize: '0.85rem', fontWeight: 'bold', backgroundColor: '#3b82f6', color: '#fff', border: 'none', borderRadius: '6px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
+                    <button onClick={handleSyncCRM} disabled={loadingPreview || isFinalized} title={isFinalized ? 'Month is finalized and locked. Reset Month to unlock.' : 'Sync unedited rows with live CRM'} className="btn btn-primary" style={{ padding: '6px 14px', fontSize: '0.85rem', fontWeight: 'bold', backgroundColor: isFinalized ? '#334155' : '#3b82f6', opacity: isFinalized ? 0.6 : 1, cursor: isFinalized ? 'not-allowed' : 'pointer', color: '#fff', border: 'none', borderRadius: '6px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
                         <Upload size={16} style={{ marginRight: '8px' }} />
                         {loadingPreview ? 'Syncing...' : 'Sync with CRM'}
                     </button>
@@ -778,29 +779,29 @@ const PayrunSystem: React.FC = () => {
                                             </td>
                                             <td style={{ textAlign: 'center', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
                                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                    <input type="text" inputMode="decimal"    value={p.present} onChange={(e) => handleAttendanceChange(idx, 'present', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'present')} title="Present Days (P)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem', fontWeight: 'bold' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.present} onChange={(e) => handleAttendanceChange(idx, 'present', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'present')} title="Present Days (P)" disabled={isFinalized} className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem', fontWeight: 'bold' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="text" inputMode="decimal"    value={p.absent} onChange={(e) => handleAttendanceChange(idx, 'absent', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'absent')} title="Absent Days (A)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.absent} onChange={(e) => handleAttendanceChange(idx, 'absent', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'absent')} title="Absent Days (A)" disabled={isFinalized} className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="text" inputMode="decimal"    value={p.leave} onChange={(e) => handleAttendanceChange(idx, 'leave', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'leave')} title="Leave Days (L)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.leave} onChange={(e) => handleAttendanceChange(idx, 'leave', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'leave')} title="Leave Days (L)" disabled={isFinalized} className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="text" inputMode="decimal"    value={p.holiday} onChange={(e) => handleAttendanceChange(idx, 'holiday', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'holiday')} title="Holiday Days (H)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="text" inputMode="decimal"    value={p.holiday} onChange={(e) => handleAttendanceChange(idx, 'holiday', e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'holiday')} title="Holiday Days (H)" disabled={isFinalized} className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                 </div>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="text" inputMode="decimal"  value={p.ptDed} onChange={(e) => handlePTChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'ptDed')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.ptDed} onChange={(e) => handlePTChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'ptDed')} disabled={isFinalized} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="text" inputMode="decimal"  value={p.pfDed} onChange={(e) => handlePFChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'pfDed')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.pfDed} onChange={(e) => handlePFChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'pfDed')} disabled={isFinalized} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="text" inputMode="decimal"   value={p.penaltyDays} onChange={(e) => handlePenaltyChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'penaltyDays')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"   value={p.penaltyDays} onChange={(e) => handlePenaltyChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'penaltyDays')} disabled={isFinalized} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="text" inputMode="decimal"  value={p.expense} onChange={(e) => handleExpenseChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'expense')} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.expense} onChange={(e) => handleExpenseChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'expense')} disabled={isFinalized} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="text" inputMode="decimal"  value={p.advDed} onChange={(e) => handleSalAdvnChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'advDed')} title="Salary Advance Deduction" className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="text" inputMode="decimal"  value={p.advDed} onChange={(e) => handleSalAdvnChange(idx, e.target.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => handleFieldBlur(idx, 'advDed')} title="Salary Advance Deduction" disabled={isFinalized} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'right' }}>
                                                 <input
@@ -811,7 +812,7 @@ const PayrunSystem: React.FC = () => {
                                                     onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault(); }}
                                                     onFocus={(e) => e.currentTarget.select()}
                                                     onBlur={() => handleFieldBlur(idx, 'finalSalary')}
-                                                    className="form-input-sm"
+                                                    disabled={isFinalized} className="form-input-sm"
                                                     style={{ width: '72px', textAlign: 'right', padding: '2px 6px', fontSize: '0.88rem', fontWeight: 'bold' }}
                                                     title="Manually adjust Final Net Salary"
                                                 />
@@ -826,7 +827,7 @@ const PayrunSystem: React.FC = () => {
                                                     </button>
                                                     <button
                                                         onClick={() => saveRow(idx)}
-                                                        disabled={savingRowKey === (p.empCode || p.email || String(idx))}
+                                                        disabled={isFinalized || savingRowKey === (p.empCode || p.email || String(idx))}
                                                         style={{
                                                             background: p.isDirty ? 'rgba(245, 158, 11, 0.16)' : p.rowSaved ? 'rgba(16, 185, 129, 0.14)' : 'rgba(148, 163, 184, 0.1)',
                                                             border: `1px solid ${p.isDirty ? 'rgba(245, 158, 11, 0.55)' : p.rowSaved ? 'rgba(16, 185, 129, 0.45)' : 'rgba(148, 163, 184, 0.25)'}`,
@@ -867,29 +868,29 @@ const PayrunSystem: React.FC = () => {
                                     </div>
                                     <div style={{ display: 'flex', gap: '1rem' }}>
                                         <div style={{ flex: 1 }}>
-                                            <input type="text" value={preparedBy} onChange={(e) => setPreparedBy(e.target.value)} placeholder="Prepared By - Name" className="form-input-sm" style={{ width: '100%', padding: '8px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '0.85rem' }}/>
+                                            <input type="text" value={preparedBy} onChange={(e) => setPreparedBy(e.target.value)} placeholder="Prepared By - Name" disabled={isFinalized} className="form-input-sm" style={{ width: '100%', padding: '8px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '0.85rem' }}/>
                                         </div>
                                         <div style={{ flex: 1 }}>
-                                            <input type="text" value={sanctionedBy} onChange={(e) => setSanctionedBy(e.target.value)} placeholder="Sanctioned By - Name" className="form-input-sm" style={{ width: '100%', padding: '8px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '0.85rem' }}/>
+                                            <input type="text" value={sanctionedBy} onChange={(e) => setSanctionedBy(e.target.value)} placeholder="Sanctioned By - Name" disabled={isFinalized} className="form-input-sm" style={{ width: '100%', padding: '8px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '0.85rem' }}/>
                                         </div>
                                     </div>
                                 </div>
                             )}
-                            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', width: '100%' }}>
                                 <button type="button" onClick={() => setShowMailConfig(!showMailConfig)} className="btn btn-outline" style={{ padding: '8px 14px', fontSize: '0.85rem', border: '1px solid #334155', borderRadius: '6px', color: '#cbd5e1', background: 'transparent', cursor: 'pointer' }}>
                                     {showMailConfig ? 'Hide Mail Config' : 'Mail Config'}
                                 </button>
-                                <button onClick={wipePayrun} disabled={wiping || finalizing || previews.length === 0} className="btn btn-danger" style={{ padding: '10px 20px', fontSize: '1rem', fontWeight: 'bold', backgroundColor: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px' }}>
-                                    <Trash2 size={16} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
-                                    {wiping ? 'Resetting...' : 'Reset Month'}
-                                </button>
-                                <button onClick={finalizePayrun} disabled={finalizing || previews.length === 0} className="btn btn-success" style={{ padding: '10px 20px', fontSize: '1rem', fontWeight: 'bold', backgroundColor: '#10b981', color: '#fff', border: 'none', borderRadius: '6px' }}>
+                                <button onClick={finalizePayrun} disabled={finalizing || isFinalized || previews.length === 0} className="btn btn-success" style={{ padding: '10px 20px', fontSize: '0.95rem', fontWeight: 'bold', backgroundColor: isFinalized ? '#065f46' : '#10b981', color: '#fff', border: 'none', borderRadius: '6px', opacity: isFinalized ? 0.75 : 1, cursor: isFinalized ? 'not-allowed' : 'pointer' }}>
                                     <Save size={16} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
-                                    {finalizing ? 'Saving...' : 'Finalize & Save Payrun'}
+                                    {finalizing ? 'Saving...' : isFinalized ? 'Finalized & Locked' : 'Finalize & Save Payrun'}
                                 </button>
-                                <button onClick={sendEmails} disabled={sendingEmails} className="btn btn-primary" style={{ padding: '10px 20px', fontSize: '1rem', fontWeight: 'bold', backgroundColor: '#3b82f6', color: '#fff', border: 'none', borderRadius: '6px' }}>
+                                <button onClick={sendEmails} disabled={sendingEmails} className="btn btn-primary" style={{ padding: '10px 20px', fontSize: '0.95rem', fontWeight: 'bold', backgroundColor: '#3b82f6', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
                                     <Mail size={16} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
                                     {sendingEmails ? 'Processing & Sending...' : 'Process All Selected'}
+                                </button>
+                                <button onClick={wipePayrun} disabled={wiping || finalizing || previews.length === 0} className="btn btn-danger" style={{ marginLeft: 'auto', padding: '10px 20px', fontSize: '0.95rem', fontWeight: 'bold', backgroundColor: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }} title="Reset all calculations for this month (requires double confirmation)">
+                                    <Trash2 size={16} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+                                    {wiping ? 'Resetting...' : 'Reset Month'}
                                 </button>
                             </div>
                         </div>

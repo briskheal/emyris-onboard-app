@@ -4500,7 +4500,7 @@ router.get('/payrun-preview', async (req, res) => {
         }
 
         const draftKey = `${month}_${year}`;
-        const savedDrafts = (forceCsv !== 'true' && company.templateSettings?.payrunDrafts?.[draftKey]) || {};
+        const savedDrafts = company.templateSettings?.payrunDrafts?.[draftKey] || {};
         const mergedPreviews = previews.map(p => {
             const key = p.empCode || p.email;
             if (key && savedDrafts[key]) {
@@ -4829,6 +4829,20 @@ router.post('/wipe-payrun', async (req, res) => {
             month: { $regex: new RegExp(`^${month}$`, 'i') },
             year: year
         });
+
+        try {
+            const company = await Company.findOne();
+            if (company && company.templateSettings?.payrunDrafts?.[`${month}_${year}`]) {
+                const updatedDrafts = { ...company.templateSettings.payrunDrafts };
+                delete updatedDrafts[`${month}_${year}`];
+                await Company.updateOne(
+                    { _id: company._id },
+                    { $set: { templateSettings: { ...company.templateSettings, payrunDrafts: updatedDrafts } } }
+                );
+            }
+        } catch (draftErr) {
+            console.error('Error clearing payrun drafts on wipe:', draftErr);
+        }
 
         const filePath = path.join(__dirname, '../Attendance/LATEST_ATTENDANCE.xlsx');
         if (fs.existsSync(filePath)) {
