@@ -462,7 +462,7 @@ const AdminPanel: React.FC = () => {
       </aside>
 
       {/* Main Content */}
-      <main style={{ flex: 1, minWidth: 0, padding: activeView === 'payrun' ? '0.6rem 0.75rem' : (sidebarCollapsed ? '1.25rem' : '2rem'), overflowY: 'auto' }}>
+      <main style={{ flex: 1, minWidth: 0, height: '100vh', padding: activeView === 'payrun' ? '0.6rem 0.75rem' : (sidebarCollapsed ? '1.25rem' : '2rem'), overflowY: 'auto' }}>
         <Suspense fallback={
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--text-secondary)' }}>
             <div style={{ padding: '2rem', background: 'var(--glass-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>

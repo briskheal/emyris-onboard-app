@@ -41,6 +41,7 @@ const PayrunSystem: React.FC = () => {
     });
     const [activePfCap, setActivePfCap] = useState<number>(3000);
     const [showEpfModal, setShowEpfModal] = useState(false);
+    const [showMailConfig, setShowMailConfig] = useState(false);
     const [savingEpfPolicy, setSavingEpfPolicy] = useState(false);
     const [draftEpfMonth, setDraftEpfMonth] = useState('November');
     const [draftEpfYear, setDraftEpfYear] = useState('2026');
@@ -667,7 +668,7 @@ const PayrunSystem: React.FC = () => {
 
                 {previews.length > 0 && (
                     <>
-                        <div className="table-responsive" style={{ marginBottom: '1rem', maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', overflowX: 'auto', border: '1px solid rgba(148, 163, 184, 0.18)', borderRadius: '6px' }}>
+                        <div className="table-responsive" style={{ marginBottom: '1rem', overflow: 'visible', border: '1px solid rgba(148, 163, 184, 0.18)', borderRadius: '6px' }}>
                             <table className="data-table" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
                                 <thead>
                                     <tr>
@@ -771,25 +772,30 @@ const PayrunSystem: React.FC = () => {
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', marginTop: '1rem' }}>
-                            <div style={{ width: '100%', padding: '15px', border: '1px solid #334155', borderRadius: '8px', background: 'transparent' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                                    <h3 style={{ fontSize: '1rem', margin: 0, fontWeight: '600' }}>Mail Configurations</h3>
-                                    <button onClick={saveMailConfig} className="btn btn-sm btn-outline-primary" style={{ padding: '2px 8px', fontSize: '0.75rem' }}>Save Config</button>
-                                </div>
-                                <div style={{ marginBottom: '10px' }}>
-                                    <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '4px', opacity: 0.8 }}>Message Body</label>
-                                    <textarea value={emailMessage} onChange={(e) => setEmailMessage(e.target.value)} rows={2} className="form-input" style={{ width: '100%', padding: '8px', background: 'transparent', border: '1px solid #334155', borderRadius: '4px', color: 'inherit' }}/>
-                                </div>
-                                <div style={{ display: 'flex', gap: '1rem' }}>
-                                    <div style={{ flex: 1 }}>
-                                        <input type="text" value={preparedBy} onChange={(e) => setPreparedBy(e.target.value)} placeholder="Prepared By - Name" className="form-input-sm" style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '1rem' }}/>
+                            {showMailConfig && (
+                                <div style={{ width: '100%', padding: '12px', border: '1px solid #334155', borderRadius: '8px', background: 'rgba(15,23,42,0.4)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                        <h3 style={{ fontSize: '0.9rem', margin: 0, fontWeight: '600' }}>Mail Configurations</h3>
+                                        <button onClick={saveMailConfig} className="btn btn-sm btn-outline-primary" style={{ padding: '2px 8px', fontSize: '0.75rem' }}>Save Config</button>
                                     </div>
-                                    <div style={{ flex: 1 }}>
-                                        <input type="text" value={sanctionedBy} onChange={(e) => setSanctionedBy(e.target.value)} placeholder="Sanctioned By - Name" className="form-input-sm" style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '1rem' }}/>
+                                    <div style={{ marginBottom: '10px' }}>
+                                        <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '4px', opacity: 0.8 }}>Message Body</label>
+                                        <textarea value={emailMessage} onChange={(e) => setEmailMessage(e.target.value)} rows={2} className="form-input" style={{ width: '100%', padding: '8px', background: 'transparent', border: '1px solid #334155', borderRadius: '4px', color: 'inherit' }}/>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: '1rem' }}>
+                                        <div style={{ flex: 1 }}>
+                                            <input type="text" value={preparedBy} onChange={(e) => setPreparedBy(e.target.value)} placeholder="Prepared By - Name" className="form-input-sm" style={{ width: '100%', padding: '8px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '0.85rem' }}/>
+                                        </div>
+                                        <div style={{ flex: 1 }}>
+                                            <input type="text" value={sanctionedBy} onChange={(e) => setSanctionedBy(e.target.value)} placeholder="Sanctioned By - Name" className="form-input-sm" style={{ width: '100%', padding: '8px', background: 'rgba(255,255,255,0.02)', border: '1px solid #334155', borderRadius: '4px', color: 'inherit', fontSize: '0.85rem' }}/>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
+                            )}
+                            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                <button type="button" onClick={() => setShowMailConfig(!showMailConfig)} className="btn btn-outline" style={{ padding: '8px 14px', fontSize: '0.85rem', border: '1px solid #334155', borderRadius: '6px', color: '#cbd5e1', background: 'transparent', cursor: 'pointer' }}>
+                                    {showMailConfig ? 'Hide Mail Config' : 'Mail Config'}
+                                </button>
                                 <button onClick={wipePayrun} disabled={wiping || finalizing || previews.length === 0} className="btn btn-danger" style={{ padding: '10px 20px', fontSize: '1rem', fontWeight: 'bold', backgroundColor: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px' }}>
                                     <Trash2 size={16} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
                                     {wiping ? 'Resetting...' : 'Reset Month'}

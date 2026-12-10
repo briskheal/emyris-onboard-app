@@ -4258,11 +4258,22 @@ router.get('/payrun-preview', async (req, res) => {
             const sb = applicant.salaryBreakup || {};
 
             const appEmpCode = (applicant.empCode || '').toString().toLowerCase().replace(/\s+/g, '');
+            const appEmail = (applicant.email || '').toString().toLowerCase().trim();
             
             let crmUser = allUsers.find(u => {
                 const uId = (u.employeeId || '').toString().toLowerCase().replace(/\s+/g, '');
-                return uId && appEmpCode && (uId === appEmpCode || uId.includes(appEmpCode) || appEmpCode.includes(uId));
+                const uEmail = (u.email || '').toString().toLowerCase().trim();
+                return (uId && appEmpCode && (uId === appEmpCode || uId.includes(appEmpCode) || appEmpCode.includes(uId))) ||
+                       (uEmail && appEmail && uEmail === appEmail);
             });
+
+            if (!crmUser && (appEmpCode || Object.keys(sb).length > 0)) {
+                crmUser = {
+                    employeeId: applicant.empCode || applicant.email,
+                    email: applicant.email,
+                    state: applicant.formData?.state || ''
+                };
+            }
             
             if (crmUser) {
                 let present = 0, holiday = 0, leave = 0, absent = 0, totalMonthDays = 0;
