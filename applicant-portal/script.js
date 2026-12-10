@@ -1483,6 +1483,31 @@ function injectReactWorkspaceSidebarTab() {
     const root = document.getElementById('react-applicant-root');
     if (!root) return;
 
+    // Compact headerCard: Welcome back on left, Email/Phone/Role/HQ in 2x2 grid on right
+    const mainInit = root.querySelector('main');
+    const dashContainerInit = mainInit ? mainInit.firstElementChild : null;
+    const headerCardInit = dashContainerInit ? dashContainerInit.firstElementChild : null;
+    if (headerCardInit && headerCardInit.children.length >= 2 && headerCardInit.dataset.wsGrid2x2 !== '1') {
+        headerCardInit.dataset.wsGrid2x2 = '1';
+        headerCardInit.style.display = 'flex';
+        headerCardInit.style.justifyContent = 'space-between';
+        headerCardInit.style.alignItems = 'center';
+        headerCardInit.style.flexWrap = 'wrap';
+        headerCardInit.style.gap = '12px 20px';
+        headerCardInit.style.padding = '12px 18px';
+        headerCardInit.style.marginBottom = '14px';
+        const detailsGrid = headerCardInit.children[1];
+        if (detailsGrid) {
+            detailsGrid.style.display = 'grid';
+            detailsGrid.style.gridTemplateColumns = 'repeat(2, minmax(165px, auto))';
+            detailsGrid.style.gap = '4px 20px';
+            detailsGrid.style.borderTop = 'none';
+            detailsGrid.style.paddingTop = '0';
+            detailsGrid.style.marginTop = '0';
+            detailsGrid.style.fontSize = '0.78rem';
+        }
+    }
+
     const buttons = Array.from(root.querySelectorAll('button'));
     const manageLeaveBtn = buttons.find((b) => b.textContent && b.textContent.includes('Manage Leave'));
     if (manageLeaveBtn) manageLeaveBtn.remove();
