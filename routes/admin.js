@@ -4462,7 +4462,7 @@ router.get('/payrun-preview', async (req, res) => {
                     epfNumber: applicant.epfNumber || 'NA',
                     esiNumber: applicant.esiNumber || 'NA',
                     fatherName: applicant.formData?.fatherName || 'NA',
-                    panNumber: applicant.formData?.panNumber || 'NA',
+                    panNumber: applicant.formData?.panNumber || applicant.panNumber || crmUser?.pan || crmUser?.panNumber || 'NA',
                     bankName: applicant.formData?.bankName || 'NA',
                     accNo: applicant.formData?.accNo || 'NA',
                     ifsc: applicant.formData?.ifsc || 'NA',

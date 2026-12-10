@@ -27,6 +27,18 @@ const ApplicantOnboarding: React.FC<ApplicantOnboardingProps> = ({ applicant, on
   const totalSteps = 4;
 
   const handleNext = () => {
+    if (currentStep === 3) {
+      const pan = (formData.panNumber || '').trim().toUpperCase();
+      const aadhar = (formData.aadharNumber || '').replace(/\s+/g, '');
+      if (!pan || !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) {
+        alert('Please enter a valid 10-character PAN Number (e.g. ABCDE1234F) before proceeding.');
+        return;
+      }
+      if (!aadhar || !/^\d{12}$/.test(aadhar)) {
+        alert('Please enter a valid 12-digit Aadhar Number before proceeding.');
+        return;
+      }
+    }
     if (currentStep < totalSteps) setCurrentStep(currentStep + 1);
   };
 

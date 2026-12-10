@@ -47,20 +47,26 @@ const StepBanking: React.FC<StepProps> = ({ data, updateData }) => {
 
       <div className="registration-grid">
         <div className="form-group">
-          <label>PAN Number</label>
+          <label>PAN Number <span style={{ color: '#ef4444' }}>*</span></label>
           <input 
             type="text" 
             className="form-input" 
+            required
+            maxLength={10}
+            placeholder="e.g. ABCDE1234F"
             value={data.panNumber || ''}
-            onChange={e => updateData({ panNumber: e.target.value })}
+            onChange={e => updateData({ panNumber: e.target.value.toUpperCase() })}
             style={{ textTransform: 'uppercase' }}
           />
         </div>
         <div className="form-group">
-          <label>Aadhar Number</label>
+          <label>Aadhar Number <span style={{ color: '#ef4444' }}>*</span></label>
           <input 
             type="text" 
             className="form-input" 
+            required
+            maxLength={14}
+            placeholder="12-digit Aadhaar Number"
             value={data.aadharNumber || ''}
             onChange={e => updateData({ aadharNumber: e.target.value })}
           />
