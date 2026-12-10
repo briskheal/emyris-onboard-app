@@ -227,13 +227,20 @@ export default function Workspace() {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError('');
-    if (!newForm.title.trim() || !newForm.assignedTo.trim() || !newForm.meetingWith.trim() || !newForm.meetingDate || !newForm.meetingTime) {
-      setCreateError('Please fill Meeting / Assignment Title, Assigned To, Meeting With, Date, and Time.');
+    const effectiveTitle = newForm.title.trim() || newForm.taskItems.find((t) => t.title.trim())?.title.trim() || '';
+    const missing: string[] = [];
+    if (!effectiveTitle) missing.push('Meeting / Assignment Title (or at least 1 Task)');
+    if (!newForm.assignedTo.trim()) missing.push('Assigned To');
+    if (!newForm.meetingWith.trim()) missing.push('Meeting With');
+    if (!newForm.meetingDate) missing.push('Assigned Date');
+    if (!newForm.meetingTime) missing.push('Meeting Time');
+    if (missing.length > 0) {
+      setCreateError(`Please fill: ${missing.join(', ')}`);
       return;
     }
     try {
       setSavingNew(true);
-      const res = await axios.post('/api/xl/workspace/tasks', newForm);
+      const res = await axios.post('/api/xl/workspace/tasks', { ...newForm, title: effectiveTitle });
       if (res.data?.meeting) {
         setMeetings((prev) => [res.data.meeting, ...prev]);
       }
@@ -833,7 +840,7 @@ export default function Workspace() {
       {/* CREATE MODAL */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-2xl p-4 sm:p-6 space-y-4 shadow-2xl my-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-2xl p-4 sm:p-5 space-y-3 shadow-2xl my-4">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                 <Video size={18} className="text-amber-400" /> Schedule Meeting &amp; Assign Tasks
@@ -865,8 +872,11 @@ export default function Workspace() {
                     <Users size={14} className="text-slate-400" />
                   </button>
                   {userDropdownOpen && (
-                    <div className="absolute z-30 w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg p-2 max-h-48 overflow-y-auto shadow-xl space-y-1">
-                      <input value={userSearch} onChange={(e) => setUserSearch(e.target.value)} placeholder="Search employee..." className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white mb-1" />
+                    <div className="absolute z-30 w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg p-2 max-h-44 overflow-y-auto shadow-xl space-y-1">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <input value={userSearch} onChange={(e) => setUserSearch(e.target.value)} placeholder="Search employee..." className="flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-white" />
+                        <button type="button" onClick={() => setUserDropdownOpen(false)} className="bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-1 rounded cursor-pointer">Done</button>
+                      </div>
                       {filteredUsers.map((u) => {
                         const uid = u.employeeId || u.uid || u._id;
                         const checked = selectedUserIds.includes(uid);
