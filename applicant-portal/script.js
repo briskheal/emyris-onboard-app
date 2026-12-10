@@ -1378,7 +1378,8 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
             });
         });
 
-        listEl.innerHTML = `<div style="overflow-x:auto;border:1px solid #334155;border-radius:10px;background:#0f172a;">
+        listEl.innerHTML = `
+        <div class="emp-ws-desktop-table" style="overflow-x:auto;border:1px solid #334155;border-radius:10px;background:#0f172a;">
             <table style="width:100%;border-collapse:collapse;text-align:left;font-size:12px;">
                 <thead>
                     <tr style="background:#1e293b;color:#94a3b8;font-size:10px;text-transform:uppercase;border-bottom:1px solid #334155;">
@@ -1426,6 +1427,34 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
                     }).join('')}
                 </tbody>
             </table>
+        </div>
+        <div class="emp-ws-mobile-cards" style="display:none;gap:10px;">
+            ${rows.map(({ m, t }, idx) => {
+                const entries = getEmpTaskHistoryEntries(m, t);
+                return `
+                <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:11px;display:grid;gap:7px;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                        <div>
+                            <div style="font-size:10px;color:#94a3b8;font-weight:700;">#${idx + 1} • ${m.title}</div>
+                            <div style="font-size:13px;font-weight:700;color:#fff;margin-top:2px;">${t.title}</div>
+                        </div>
+                        ${pill(t.status)}
+                    </div>
+                    <div style="font-size:11px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:8px;">
+                        <span>📅 ${fmtDmy(t.followUpDate || m.meetingDate)}</span>
+                        ${t.frequency ? `<span>🔁 ${t.frequency}</span>` : ''}
+                        ${m.assignedTo ? `<span>👤 ${m.assignedTo}</span>` : ''}
+                    </div>
+                    ${m.meetingWith ? `<div style="font-size:10px;color:#6ee7b7;">Team: ${m.meetingWith}</div>` : ''}
+                    ${entries.length > 0 ? `<div style="font-size:11px;color:#fcd34d;">Latest (${fmtDmy(entries[entries.length - 1].date)}): <span style="color:#e2e8f0;">${entries[entries.length - 1].discussion || 'Updated'}</span></div>` : ''}
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px solid #1e293b;">
+                        ${m.meetLink ? `<a href="${m.meetLink}" target="_blank" rel="noreferrer" style="background:#059669;color:#fff;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:700;text-decoration:none;">🎥 Meet</a>` : ''}
+                        <a href="https://wa.me/?text=${encodeURIComponent(['*Emyris Biolifesciences — Team Workspace*', `*Meeting:* ${m.title || ''}`, `*Date & Time:* ${fmtDmy(m.meetingDate)} at ${m.meetingTime || ''}`, m.assignedTo ? `*By:* ${m.assignedTo}` : '', m.meetingWith ? `*Team:* ${m.meetingWith}` : '', m.meetLink ? `*Google Meet:* ${m.meetLink}` : '', `*Task:* ${t.title}`, 'Track & update at: https://emyrishr.in'].filter(Boolean).join('\n'))}" target="_blank" rel="noreferrer" style="background:#15803d;color:#fff;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:700;text-decoration:none;">📲 WhatsApp</a>
+                        ${entries.length > 0 ? `<button type="button" onclick="openEmpTaskHistoryModal('${m.id}', '${t.id}')" style="background:#1e293b;border:1px solid #475569;color:#7dd3fc;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer;">History (${entries.length})</button>` : ''}
+                        ${t.status !== 'closed' ? `<button type="button" onclick="openEmpTaskUpdateModal('${m.id}', '${t.id}')" style="background:#f59e0b;color:#0f172a;font-weight:700;border:none;padding:6px 12px;border-radius:6px;font-size:11px;cursor:pointer;margin-left:auto;">Update</button>` : '<span style="color:#6ee7b7;font-size:11px;font-weight:700;margin-left:auto;">Closed</span>'}
+                    </div>
+                </div>`;
+            }).join('')}
         </div>`;
     } catch (e) {
         console.error('Workspace tasks load error:', e);
@@ -1934,6 +1963,14 @@ function injectReactWorkspaceSidebarTab() {
             #empWsReactPanel h3, #employeeWorkspaceTasksSection h3 { font-size: 0.95rem !important; font-weight: 700 !important; }
             #empWsReactPanel strong, #employeeWorkspaceTasksSection strong { font-size: 0.82rem !important; font-weight: 600 !important; }
             #empWsReactPanel .btn, #employeeWorkspaceTasksSection .btn { font-size: 0.74rem !important; padding: 5px 10px !important; font-weight: 600 !important; }
+            .emp-ws-mobile-bar { display: none; }
+            .emp-ws-desktop-tip { display: none; }
+            @media (max-width: 768px) {
+                .emp-ws-desktop-table { display: none !important; }
+                .emp-ws-mobile-cards { display: grid !important; }
+                .emp-ws-mobile-bar { display: flex !important; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: #1e293b; border: 1px solid rgba(16,185,129,0.45); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; }
+                .emp-ws-desktop-tip { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.45); color: #fde68a; border-radius: 8px; padding: 8px 11px; font-size: 11px; margin-bottom: 10px; }
+            }
         `;
         document.head.appendChild(styleEl);
     }
@@ -2006,11 +2043,35 @@ function injectReactWorkspaceSidebarTab() {
         });
     };
 
-    // Hide our panel when user clicks any native React sidebar tab
+    // Inject Mobile Quick-Access Bar + Desktop-mode tip banner on mobile viewports
+    if (dashContainerInit && !document.getElementById('empWsMobileQuickBar')) {
+        const mobBar = document.createElement('div');
+        mobBar.id = 'empWsMobileQuickBar';
+        mobBar.className = 'emp-ws-mobile-bar';
+        mobBar.innerHTML = `
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <button type="button" onclick="document.getElementById('empWsSidebarBtn')?.click()" style="background:#059669;color:#fff;border:none;border-radius:7px;padding:6px 11px;font-size:11px;font-weight:700;cursor:pointer;">📋 Assigned Tasks</button>
+                <button type="button" onclick="openEmpScheduleModal()" style="background:#1e293b;color:#6ee7b7;border:1px solid #059669;border-radius:7px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer;">+ Schedule</button>
+            </div>
+            <span style="font-size:10px;color:#fde68a;">💻 Other menus: best in Desktop mode</span>
+        `;
+        dashContainerInit.insertBefore(mobBar, dashContainerInit.firstChild);
+    }
+
+    // Hide our panel when user clicks any native React sidebar tab & show Desktop-mode tip on mobile
     buttons.forEach((b) => {
         if (b.id !== 'empWsSidebarBtn' && !b.dataset.empWsBound) {
             b.dataset.empWsBound = '1';
-            b.addEventListener('click', restoreReactContent);
+            b.addEventListener('click', () => {
+                restoreReactContent();
+                if (window.innerWidth <= 768 && dashContainerInit && !document.getElementById('empWsDesktopTipBanner')) {
+                    const tip = document.createElement('div');
+                    tip.id = 'empWsDesktopTipBanner';
+                    tip.className = 'emp-ws-desktop-tip';
+                    tip.innerHTML = `<span>💻 <strong>Desktop Mode Advised:</strong> Open other menu sections in Desktop mode for better view &amp; full accessibility. <strong>Assigned Tasks</strong> is mobile-ready.</span><button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;color:#fde68a;font-weight:700;cursor:pointer;font-size:13px;">✕</button>`;
+                    dashContainerInit.insertBefore(tip, dashContainerInit.children[1] || null);
+                }
+            });
         }
     });
 
