@@ -474,9 +474,9 @@ const PayrunSystem: React.FC = () => {
 
     return (
         <div style={{ padding: '0', width: '100%', maxWidth: '100%', margin: '0' }}>
-            <div className="dash-card" style={{ padding: '1rem' }}>
+            <div style={{ padding: '0', background: 'transparent', border: 'none' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', width: '100%', paddingBottom: '6px', borderBottom: '1px solid #334155' }}>
-                    <h2 style={{ fontSize: '1.05rem', fontWeight: '700', margin: '0', letterSpacing: '0.01em' }}>Payrun & Attendance Module</h2>
+                    <h2 style={{ fontSize: '0.92rem', fontWeight: '700', margin: '0', letterSpacing: '0.01em' }}>Payrun & Attendance Module</h2>
                 </div>
 
                 {error && (
@@ -492,7 +492,7 @@ const PayrunSystem: React.FC = () => {
                     </div>
                 )}
 
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', justifyContent: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', background: 'rgba(255,255,255,0.02)', padding: '8px 14px', borderRadius: '8px', border: '1px solid #334155' }}>
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', justifyContent: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', background: 'rgba(15, 23, 42, 0.4)', padding: '6px 12px', borderRadius: '6px', border: '1px solid rgba(148, 163, 184, 0.15)' }}>
                     <div style={{ position: 'relative' }}>
                     <div 
                       className="form-control" 
@@ -554,7 +554,7 @@ const PayrunSystem: React.FC = () => {
                             <table className="data-table" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
                                 <thead>
                                     <tr>
-                                        <th style={{ width: '50px', textAlign: 'center' }}>
+                                        <th style={{ width: '38px', textAlign: 'center' }}>
                                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                                                 <input 
                                                     type="checkbox" 
@@ -566,12 +566,12 @@ const PayrunSystem: React.FC = () => {
                                             </div>
                                         </th>
                                         <th>Employee Details</th>
-                                        <th style={{ textAlign: 'center', minWidth: '210px' }}>Attendance (P/A/L/H)</th>
-                                        <th style={{ textAlign: 'center', width: '100px' }}>PT Ded</th>
-                                        <th style={{ textAlign: 'center', width: '100px' }}>PF Ded</th>
-                                        <th style={{ textAlign: 'center', width: '100px' }}>Penalty Days</th>
-                                        <th style={{ textAlign: 'center', width: '100px' }}>Expense</th>
-                                        <th style={{ textAlign: 'center', width: '100px' }}>Sal Advn</th>
+                                        <th style={{ textAlign: 'center', minWidth: '175px' }}>Attendance (P/A/L/H)</th>
+                                        <th style={{ textAlign: 'center', width: '74px' }}>PT Ded</th>
+                                        <th style={{ textAlign: 'center', width: '74px' }}>PF Ded</th>
+                                        <th style={{ textAlign: 'center', width: '74px' }}>Penalty Days</th>
+                                        <th style={{ textAlign: 'center', width: '74px' }}>Expense</th>
+                                        <th style={{ textAlign: 'center', width: '74px' }}>Sal Advn</th>
                                         <th style={{ textAlign: 'right' }}>Final Net</th>
                                         <th style={{ textAlign: 'center' }}>Actions</th>
                                     </tr>
@@ -583,34 +583,34 @@ const PayrunSystem: React.FC = () => {
                                                 <input type="checkbox" checked={!!p.sendEmail} onChange={(e) => handleEmailToggle(idx, e.target.checked)} style={{ cursor: 'pointer', transform: 'scale(1.2)' }}/>
                                             </td>
                                             <td>
-                                                <div style={{ fontWeight: '600' }}>{p.empName}</div>
-                                                <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>{p.empCode}</div>
+                                                <div style={{ fontSize: '0.8rem', fontWeight: '600', lineHeight: '1.2' }}>{p.empName}</div>
+                                                <div style={{ fontSize: '0.68rem', opacity: 0.7 }}>{p.empCode}</div>
                                             </td>
                                             <td style={{ textAlign: 'center', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
                                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.present} onChange={(e) => handleAttendanceChange(idx, 'present', e.target.value)} title="Present Days (P)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem', fontWeight: 'bold' }} />
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.present} onChange={(e) => handleAttendanceChange(idx, 'present', e.target.value)} title="Present Days (P)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem', fontWeight: 'bold' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.absent} onChange={(e) => handleAttendanceChange(idx, 'absent', e.target.value)} title="Absent Days (A)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.absent} onChange={(e) => handleAttendanceChange(idx, 'absent', e.target.value)} title="Absent Days (A)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.leave} onChange={(e) => handleAttendanceChange(idx, 'leave', e.target.value)} title="Leave Days (L)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.leave} onChange={(e) => handleAttendanceChange(idx, 'leave', e.target.value)} title="Leave Days (L)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                     <span style={{ opacity: 0.6 }}>/</span>
-                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.holiday} onChange={(e) => handleAttendanceChange(idx, 'holiday', e.target.value)} title="Holiday Days (H)" className="form-input-sm" style={{ width: '44px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
+                                                    <input type="number" min="0" step="0.5" max={p.totalMonthDays} value={p.holiday} onChange={(e) => handleAttendanceChange(idx, 'holiday', e.target.value)} title="Holiday Days (H)" className="form-input-sm" style={{ width: '36px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }} />
                                                 </div>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.ptDed} onChange={(e) => handlePTChange(idx, e.target.value)} className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="number" min="0" value={p.ptDed} onChange={(e) => handlePTChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.pfDed} onChange={(e) => handlePFChange(idx, e.target.value)} className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="number" min="0" value={p.pfDed} onChange={(e) => handlePFChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" step="0.5" value={p.penaltyDays} onChange={(e) => handlePenaltyChange(idx, e.target.value)} className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="number" min="0" step="0.5" value={p.penaltyDays} onChange={(e) => handlePenaltyChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.expense} onChange={(e) => handleExpenseChange(idx, e.target.value)} className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="number" min="0" value={p.expense} onChange={(e) => handleExpenseChange(idx, e.target.value)} className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <input type="number" min="0" value={p.advDed} onChange={(e) => handleSalAdvnChange(idx, e.target.value)} title="Salary Advance Deduction" className="form-input-sm" style={{ width: '60px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
+                                                <input type="number" min="0" value={p.advDed} onChange={(e) => handleSalAdvnChange(idx, e.target.value)} title="Salary Advance Deduction" className="form-input-sm" style={{ width: '52px', textAlign: 'center', padding: '2px', fontSize: '0.85rem' }}/>
                                             </td>
                                             <td style={{ textAlign: 'right', fontWeight: 'bold', fontSize: '1.05rem' }}>
                                                 {p.finalSalary}
