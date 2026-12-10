@@ -13987,8 +13987,10 @@ async function autoSyncEmployeeCostCenter({ month, year, hq }) {
         XlAttendance, 
         XlDCR, 
         XlHoliday, 
-        XlGlobalSettings 
+        XlGlobalSettings,
+        Company
     } = require('../db');
+    const { getEpfCapForMonth } = require('../utils/epfPolicy');
     const { Op } = require('sequelize');
 
     const shortMonth = month ? month.split(',')[0].trim().substring(0, 3) : '';
@@ -14003,6 +14005,8 @@ async function autoSyncEmployeeCostCenter({ month, year, hq }) {
     const monthNum = mIdx + 1;
     const monthStrNum = String(monthNum).padStart(2, '0');
     const normFullMonth = fullMonths[mIdx];
+    const companyDoc = await Company.findOne().catch(() => null);
+    const pfCap = getEpfCapForMonth(normFullMonth, yr, companyDoc);
     const lastDay = new Date(parseInt(yr), monthNum, 0).getDate();
     const datePrefix = `${yr}-${monthStrNum}`;
 
@@ -14201,7 +14205,7 @@ async function autoSyncEmployeeCostCenter({ month, year, hq }) {
         let pfDed = 0;
         if (gross > 0 && sb.applyPf !== false && sb.applyPf !== 'false' && sb.applyPf !== 0 && sb.applyPf !== '0') {
             const pfVal = Math.round(basic * 0.12);
-            pfDed = pfVal > 1800 ? 1800 : pfVal;
+            pfDed = pfVal > pfCap ? pfCap : pfVal;
         }
 
         const employerPf = pfDed;

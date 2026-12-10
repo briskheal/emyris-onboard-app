@@ -4142,6 +4142,10 @@ router.get('/debug-loans', async (req, res) => {
 router.get('/payrun-preview', async (req, res) => {
     try {
         const { month, year, forceCsv } = req.query;
+        const { getEpfPolicy, getEpfCapForMonth } = require('../utils/epfPolicy');
+        const company = await Company.findOne() || {};
+        const epfPolicy = getEpfPolicy(company);
+        const pfCap = getEpfCapForMonth(month, year, company);
 
         // Check if payslips already exist in DB
         // If forceCsv is true, we skip this to force recalculation from the uploaded file
@@ -4150,7 +4154,7 @@ router.get('/payrun-preview', async (req, res) => {
             if (savedPayslips && savedPayslips.length > 0) {
                 const previews = savedPayslips.map(ps => {
                 if (ps.calculatedSalaryBreakup && ps.calculatedSalaryBreakup.empName) {
-                    return ps.calculatedSalaryBreakup;
+                    return { ...ps.calculatedSalaryBreakup, pfCap };
                 } else {
                     return {
                         empName: ps.empName,
@@ -4159,12 +4163,12 @@ router.get('/payrun-preview', async (req, res) => {
                         payableDays: ps.payableDays,
                         finalSalary: ps.grossSalary,
                         calcBreakup: ps.calculatedSalaryBreakup || {},
+                        pfCap,
                         sendEmail: true
                     };
                 }
             });
             
-            const company = await Company.findOne() || {};
             const mailConfig = {
                 emailMessage: company.templateSettings?.payrunEmailMessage || 'Please find attached your salary slip for this month.',
                 preparedBy: company.templateSettings?.payrunPreparedBy || 'Medorn HRMS Software',
@@ -4172,7 +4176,7 @@ router.get('/payrun-preview', async (req, res) => {
                 logoId: company.activePayslipLogoId || company.activeLogoId || null,
                 signatureId: company.activeSignatureId || null
             };
-            return res.json({ success: true, previews, mailConfig, loadedFromDb: true });
+            return res.json({ success: true, previews, mailConfig, epfPolicy, pfCap, loadedFromDb: true });
         }
         }
 
@@ -4349,7 +4353,7 @@ router.get('/payrun-preview', async (req, res) => {
                 if (sb.applyPf !== false && sb.applyPf !== 'false' && sb.applyPf !== 0 && sb.applyPf !== '0') {
                     const earnedBasic = calcBreakup.basic || 0;
                     const pfVal = Math.round(earnedBasic * 0.12);
-                    pfDed = pfVal > 1800 ? 1800 : pfVal;
+                    pfDed = pfVal > pfCap ? pfCap : pfVal;
                 }
                 const dailyRate = originalGross / totalMonthDays;
                 
@@ -4478,12 +4482,12 @@ router.get('/payrun-preview', async (req, res) => {
                         special
                     },
                     applyPt: sb.applyPt !== false && sb.applyPt !== 'false' && sb.applyPt !== 0 && sb.applyPt !== '0',
-                    applyPf: sb.applyPf !== false && sb.applyPf !== 'false' && sb.applyPf !== 0 && sb.applyPf !== '0'
+                    applyPf: sb.applyPf !== false && sb.applyPf !== 'false' && sb.applyPf !== 0 && sb.applyPf !== '0',
+                    pfCap
                 });
             }
         }
 
-        const company = await Company.findOne() || {};
         const draftKey = `${month}_${year}`;
         const savedDrafts = (forceCsv !== 'true' && company.templateSettings?.payrunDrafts?.[draftKey]) || {};
         const mergedPreviews = previews.map(p => {
@@ -4502,10 +4506,39 @@ router.get('/payrun-preview', async (req, res) => {
             signatureId: company.activeSignatureId || null
         };
 
-        res.json({ success: true, previews: mergedPreviews, mailConfig });
+        res.json({ success: true, previews: mergedPreviews, mailConfig, epfPolicy, pfCap });
     } catch (e) {
         console.error('Payrun preview error:', e);
         res.status(500).json({ error: 'Failed to generate payrun preview' });
+    }
+});
+
+router.post('/save-epf-policy', async (req, res) => {
+    try {
+        const { effectiveMonth, effectiveYear, newCap, oldCap, noticeDismissed } = req.body;
+        const { getEpfPolicy } = require('../utils/epfPolicy');
+        const company = await Company.findOne();
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const currentSettings = company.templateSettings || {};
+        const prevPolicy = getEpfPolicy(company);
+        const updatedPolicy = {
+            ...prevPolicy,
+            ...(effectiveMonth !== undefined ? { effectiveMonth } : {}),
+            ...(effectiveYear !== undefined ? { effectiveYear: String(effectiveYear) } : {}),
+            ...(newCap !== undefined ? { newCap: Number(newCap) } : {}),
+            ...(oldCap !== undefined ? { oldCap: Number(oldCap) } : {}),
+            ...(noticeDismissed !== undefined ? { noticeDismissed: Boolean(noticeDismissed) } : {})
+        };
+
+        await Company.updateOne(
+            { _id: company._id },
+            { $set: { templateSettings: { ...currentSettings, epfPolicy: updatedPolicy } } }
+        );
+        res.json({ success: true, epfPolicy: updatedPolicy });
+    } catch (e) {
+        console.error('Error saving EPF policy:', e);
+        res.status(500).json({ error: 'Failed to save EPF policy' });
     }
 });
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Upload, CheckCircle, Download, Mail, Eye, X, AlertCircle, Save, Trash2 } from 'lucide-react';
+import { Upload, CheckCircle, Download, Mail, Eye, X, AlertCircle, Save, Trash2, Bell, Sliders } from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -31,6 +31,21 @@ const PayrunSystem: React.FC = () => {
     const [generatingPdf, setGeneratingPdf] = useState<string | null>(null);
     const [previewData, setPreviewData] = useState<any | null>(null);
     const [isFinalized, setIsFinalized] = useState(false);
+    const [epfPolicy, setEpfPolicy] = useState<any>({
+        effectiveMonth: 'November',
+        effectiveYear: '2026',
+        newCap: 3000,
+        oldCap: 1800,
+        circularRef: 'EPFO S.O. 5109(E)',
+        noticeDismissed: false
+    });
+    const [activePfCap, setActivePfCap] = useState<number>(3000);
+    const [showEpfModal, setShowEpfModal] = useState(false);
+    const [savingEpfPolicy, setSavingEpfPolicy] = useState(false);
+    const [draftEpfMonth, setDraftEpfMonth] = useState('November');
+    const [draftEpfYear, setDraftEpfYear] = useState('2026');
+    const [draftNewCap, setDraftNewCap] = useState('3000');
+    const [draftOldCap, setDraftOldCap] = useState('1800');
 
     useEffect(() => {
         fetchPreview(false);
@@ -53,6 +68,16 @@ const PayrunSystem: React.FC = () => {
             const res = await api.get(`/admin/payrun-preview?month=${payrunMonth}&year=${payrunYear}&forceCsv=${forceCsv}`);
             if (res.data.success) {
                 setIsFinalized(!!res.data.loadedFromDb);
+                if (res.data.epfPolicy) {
+                    setEpfPolicy(res.data.epfPolicy);
+                    setDraftEpfMonth(res.data.epfPolicy.effectiveMonth || 'November');
+                    setDraftEpfYear(String(res.data.epfPolicy.effectiveYear || '2026'));
+                    setDraftNewCap(String(res.data.epfPolicy.newCap ?? 3000));
+                    setDraftOldCap(String(res.data.epfPolicy.oldCap ?? 1800));
+                }
+                if (res.data.pfCap !== undefined) {
+                    setActivePfCap(Number(res.data.pfCap));
+                }
                 const initializedPreviews = res.data.previews.map((p: any) => {
                     const salDed = p.salDed !== undefined ? Math.round(parseFloat(p.salDed)) : 0;
                     const expense = p.expense !== undefined ? Math.round(parseFloat(p.expense)) : 0;
@@ -170,7 +195,8 @@ const PayrunSystem: React.FC = () => {
         }
         if (p.applyPf !== false && p.calcBreakup) {
             const pfVal = Math.round((parseFloat(p.calcBreakup.basic) || 0) * 0.12);
-            p.pfDed = pfVal > 1800 ? 1800 : pfVal;
+            const cap = p.pfCap !== undefined ? Number(p.pfCap) : activePfCap;
+            p.pfDed = pfVal > cap ? cap : pfVal;
         }
 
         p.salDed = Math.round((parseFloat(p.penaltyDays) || 0) * (parseFloat(p.dailyRate) || 0));
@@ -186,6 +212,37 @@ const PayrunSystem: React.FC = () => {
 
         updated[index] = p;
         setPreviews(updated);
+    };
+
+    const saveEpfPolicy = async () => {
+        setSavingEpfPolicy(true);
+        try {
+            const res = await api.post('/admin/save-epf-policy', {
+                effectiveMonth: draftEpfMonth,
+                effectiveYear: draftEpfYear,
+                newCap: parseFloat(draftNewCap) || 3000,
+                oldCap: parseFloat(draftOldCap) || 1800,
+                noticeDismissed: true
+            });
+            if (res.data.success) {
+                setEpfPolicy(res.data.epfPolicy);
+                setShowEpfModal(false);
+                await fetchPreview(false);
+            } else {
+                alert(res.data.error || 'Failed to save EPF policy');
+            }
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'Failed to save EPF policy');
+        } finally {
+            setSavingEpfPolicy(false);
+        }
+    };
+
+    const dismissPolicyNotice = async () => {
+        setEpfPolicy((prev: any) => ({ ...prev, noticeDismissed: true }));
+        try {
+            await api.post('/admin/save-epf-policy', { noticeDismissed: true });
+        } catch (e) {}
     };
 
     const handlePenaltyChange = (index: number, daysStr: string) => {
@@ -546,7 +603,67 @@ const PayrunSystem: React.FC = () => {
                     <button className="btn" style={{ padding: '6px 14px', fontSize: '0.85rem', fontWeight: 'bold', backgroundColor: '#f8f9fa', color: '#333', border: '1px solid #ddd', borderRadius: '6px', display: 'flex', alignItems: 'center' }} onClick={exportToExcel}>
                         <Download size={16} style={{ marginRight: '8px' }}/> Export Excel
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowEpfModal(true)}
+                        style={{
+                            padding: '6px 12px',
+                            fontSize: '0.82rem',
+                            fontWeight: 'bold',
+                            backgroundColor: 'rgba(14, 165, 233, 0.14)',
+                            color: '#38bdf8',
+                            border: '1px solid rgba(56, 189, 248, 0.35)',
+                            borderRadius: '6px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap'
+                        }}
+                        title="Configure EPF effective month, year, and wage ceiling cap"
+                    >
+                        <Sliders size={14} />
+                        <span>EPF w.e.f. {String(epfPolicy.effectiveMonth || 'Nov').slice(0, 3)} {epfPolicy.effectiveYear} (Max ₹{activePfCap})</span>
+                    </button>
                 </div>
+
+                {!epfPolicy.noticeDismissed && (
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        padding: '8px 12px',
+                        marginBottom: '0.75rem',
+                        borderRadius: '6px',
+                        background: 'rgba(245, 158, 11, 0.1)',
+                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                        color: '#fde68a',
+                        fontSize: '0.8rem',
+                        flexWrap: 'wrap'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <Bell size={15} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                            <span>
+                                <strong>Policy Circular ({epfPolicy.circularRef || 'EPFO S.O. 5109(E)'}):</strong> Statutory PF wage ceiling increased to ₹25,000 Basic (max ₹{epfPolicy.newCap}/mo). Effective w.e.f. <strong>{epfPolicy.effectiveMonth} {epfPolicy.effectiveYear}</strong>.
+                            </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <button
+                                onClick={() => setShowEpfModal(true)}
+                                style={{ background: '#fbbf24', color: '#0f172a', border: 'none', borderRadius: '4px', padding: '3px 9px', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer' }}
+                            >
+                                Change w.e.f.
+                            </button>
+                            <button
+                                onClick={dismissPolicyNotice}
+                                style={{ background: 'transparent', color: '#cbd5e1', border: '1px solid rgba(148, 163, 184, 0.3)', borderRadius: '4px', padding: '3px 8px', fontSize: '0.75rem', cursor: 'pointer' }}
+                            >
+                                Dismiss
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {previews.length > 0 && (
                     <>
@@ -699,6 +816,63 @@ const PayrunSystem: React.FC = () => {
                     </div>
                 ))}
             </div>
+
+            {/* EPF w.e.f. Policy Modal */}
+            {showEpfModal && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+                    <div style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '10px', width: '440px', maxWidth: '100%', padding: '1.25rem', color: '#e2e8f0', boxShadow: '0 20px 50px rgba(0,0,0,0.6)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', paddingBottom: '0.65rem', borderBottom: '1px solid #334155' }}>
+                            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 'bold', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <Sliders size={16} /> EPF Policy & Effective Date (w.e.f.)
+                            </h3>
+                            <button onClick={() => setShowEpfModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: 0, marginBottom: '1rem', lineHeight: 1.4 }}>
+                            Payroll months on or after the selected <strong>w.e.f.</strong> month will use the New Max PF Cap. Earlier months automatically retain the Prior Max PF Cap.
+                        </p>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', color: '#cbd5e1', marginBottom: '4px' }}>Effective From Month</label>
+                                <select value={draftEpfMonth} onChange={e => setDraftEpfMonth(e.target.value)} className="form-control" style={{ width: '100%', padding: '7px', fontSize: '0.85rem', background: '#1e293b', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}>
+                                    {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map(m => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', color: '#cbd5e1', marginBottom: '4px' }}>Effective From Year</label>
+                                <select value={draftEpfYear} onChange={e => setDraftEpfYear(e.target.value)} className="form-control" style={{ width: '100%', padding: '7px', fontSize: '0.85rem', background: '#1e293b', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}>
+                                    {[2024, 2025, 2026, 2027, 2028].map(y => (
+                                        <option key={y} value={String(y)}>{y}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '1.25rem' }}>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', color: '#cbd5e1', marginBottom: '4px' }}>New Max PF Cap (₹)</label>
+                                <input type="number" min="0" value={draftNewCap} onChange={e => setDraftNewCap(e.target.value)} style={{ width: '100%', padding: '7px', fontSize: '0.85rem', background: '#1e293b', color: '#fff', border: '1px solid #334155', borderRadius: '6px', boxSizing: 'border-box' }} />
+                                <span style={{ fontSize: '0.68rem', color: '#64748b' }}>12% of ₹25,000 = ₹3,000</span>
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', color: '#cbd5e1', marginBottom: '4px' }}>Prior Max PF Cap (₹)</label>
+                                <input type="number" min="0" value={draftOldCap} onChange={e => setDraftOldCap(e.target.value)} style={{ width: '100%', padding: '7px', fontSize: '0.85rem', background: '#1e293b', color: '#fff', border: '1px solid #334155', borderRadius: '6px', boxSizing: 'border-box' }} />
+                                <span style={{ fontSize: '0.68rem', color: '#64748b' }}>12% of ₹15,000 = ₹1,800</span>
+                            </div>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                            <button onClick={() => setShowEpfModal(false)} style={{ padding: '7px 14px', fontSize: '0.82rem', background: 'transparent', color: '#94a3b8', border: '1px solid #334155', borderRadius: '6px', cursor: 'pointer' }}>
+                                Cancel
+                            </button>
+                            <button onClick={saveEpfPolicy} disabled={savingEpfPolicy} style={{ padding: '7px 16px', fontSize: '0.82rem', fontWeight: 'bold', background: '#0ea5e9', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', opacity: savingEpfPolicy ? 0.6 : 1 }}>
+                                {savingEpfPolicy ? 'Saving...' : 'Save & Apply Policy'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* HTML Preview Modal */}
             {previewData && (
