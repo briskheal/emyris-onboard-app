@@ -6,12 +6,27 @@ let synced = false;
 async function ensureWorkspaceTable() {
   const { XlWorkspaceTask } = require('../db');
   if (!synced) {
-    await XlWorkspaceTask.sync({ alter: true }).catch(() => {});
+    await XlWorkspaceTask.sync({ alter: true }).catch((err) => {
+      console.error('[Workspace sync warning]', err.message);
+    });
     if (XlWorkspaceTask.sequelize && XlWorkspaceTask.sequelize.getDialect() === 'postgres') {
-      for (const col of ['title', 'assignedTo', 'meetingWith', 'meetLink']) {
-        await XlWorkspaceTask.sequelize
-          .query(`ALTER TABLE "xl_workspace_tasks" ALTER COLUMN "${col}" TYPE TEXT;`)
-          .catch(() => {});
+      const rawTbl = XlWorkspaceTask.getTableName();
+      const tbl = typeof rawTbl === 'object'
+        ? `"${rawTbl.schema || 'public'}"."${rawTbl.tableName}"`
+        : `"${rawTbl}"`;
+      const textCols = [
+        'title', 'assignedTo', 'assignedToEmail',
+        'meetingWith', 'meetingWithEmail', 'meetLink',
+        'region', 'createdByName', 'createdByEmail',
+      ];
+      for (const col of textCols) {
+        try {
+          await XlWorkspaceTask.sequelize.query(
+            `ALTER TABLE ${tbl} ALTER COLUMN "${col}" TYPE TEXT USING "${col}"::text;`
+          );
+        } catch (err) {
+          console.error(`[Workspace ALTER COLUMN ${tbl}.${col}]`, err.message);
+        }
       }
     }
     synced = true;

@@ -759,9 +759,9 @@ const XlGeoFencing = sequelize.define('xl_geo_fencing', {
         markedTo: { type: DataTypes.TEXT, defaultValue: '[]' },
         updatesLog: { type: DataTypes.TEXT, defaultValue: '[]' },
         taskItems: { type: DataTypes.TEXT, defaultValue: '[]' },
-        region: { type: DataTypes.STRING, defaultValue: '' },
-        createdByName: { type: DataTypes.STRING, defaultValue: '' },
-        createdByEmail: { type: DataTypes.STRING, defaultValue: '' },
+        region: { type: DataTypes.TEXT, defaultValue: '' },
+        createdByName: { type: DataTypes.TEXT, defaultValue: '' },
+        createdByEmail: { type: DataTypes.TEXT, defaultValue: '' },
         createdByRole: { type: DataTypes.STRING, defaultValue: 'admin' },
         closedAt: { type: DataTypes.DATE, allowNull: true },
         createdAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW }
