@@ -48,20 +48,25 @@ async function resolveManagerReportees(manager) {
 
   const [xlUsers, applicants] = await Promise.all([
     XlUser ? XlUser.findAll({ raw: true }).catch(() => []) : [],
-    Applicant ? Applicant.findAll({ raw: true }).catch(() => []) : [],
+    Applicant ? Applicant.find({}).catch(() => []) : [],
   ]);
 
   const byEmail = new Map();
   const addPerson = (p) => {
     const email = String(p.email || '').toLowerCase().trim();
-    const key = email || String(p.employeeId || p.empCode || p.name || '').toLowerCase();
+    const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ').trim();
+    const displayName = String(p.name || p.fullName || fullName || '').trim() || email || String(p.uid || p.employeeId || p.empCode || '');
+    const key = email || String(p.uid || p.employeeId || p.empCode || p._id || displayName).toLowerCase();
     if (!key) return;
     if (!byEmail.has(key)) {
       byEmail.set(key, {
-        id: p.employeeId || p.empCode || p._id || key,
-        name: p.name || p.fullName || email,
+        id: String(p.uid || p.employeeId || p.empCode || p._id || key),
+        name: displayName,
+        firstName: p.firstName || '',
+        middleName: p.middleName || '',
+        lastName: p.lastName || '',
         email: p.email || '',
-        empCode: p.employeeId || p.empCode || '',
+        empCode: p.employeeId || p.empCode || p.uid || '',
         designation: p.designation || p.role || '',
         region: p.hq || p.headquarter || p.state || p.workLocation || '',
       });
