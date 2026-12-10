@@ -499,7 +499,7 @@ export default function ManagerWorkspace() {
                     </div>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '3px' }}>Assigned: {e.meeting.assignedTo}</div>
                     <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                      {e.task && (
+                      {e.task && e.task.status !== 'closed' && (
                         <button onClick={() => { setTaskTarget({ meeting: e.meeting, task: e.task }); setTaskForm({ status: e.task.status || 'continuing', nextDate: e.task.nextDate || '', discussion: e.task.discussion || '' }); }} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 700, cursor: 'pointer' }}>Update Task</button>
                       )}
                       {e.meeting.meetLink && (
@@ -538,7 +538,11 @@ export default function ManagerWorkspace() {
                       <td style={{ padding: '10px', color: '#fcd34d' }}>{t.nextDate || t.followUpDate}</td>
                       <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
                       <td style={{ padding: '10px' }}>
-                        <button onClick={() => { setTaskTarget({ meeting: m, task: t }); setTaskForm({ status: t.status || 'continuing', nextDate: t.nextDate || '', discussion: t.discussion || '' }); }} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
+                        {t.status !== 'closed' ? (
+                          <button onClick={() => { setTaskTarget({ meeting: m, task: t }); setTaskForm({ status: t.status || 'continuing', nextDate: t.nextDate || '', discussion: t.discussion || '' }); }} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
+                        ) : (
+                          <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -574,7 +578,11 @@ export default function ManagerWorkspace() {
                           <span style={{ color: '#fff', fontWeight: 600 }}>{t.title}</span>
                           <span style={{ padding: '2px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span>
                         </div>
-                        <button onClick={() => { setTaskTarget({ meeting: m, task: t }); setTaskForm({ status: t.status || 'continuing', nextDate: t.nextDate || '', discussion: t.discussion || '' }); }} style={{ background: 'none', border: 'none', color: '#fcd34d', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
+                        {t.status !== 'closed' ? (
+                          <button onClick={() => { setTaskTarget({ meeting: m, task: t }); setTaskForm({ status: t.status || 'continuing', nextDate: t.nextDate || '', discussion: t.discussion || '' }); }} style={{ background: 'none', border: 'none', color: '#fcd34d', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
+                        ) : (
+                          <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
+                        )}
                       </div>
                     );
                   })}

@@ -24,6 +24,50 @@ function formatDDMMYYYY(dateStr?: string) {
   return `${parts[2]}-${parts[1]}-${parts[0]}`;
 }
 
+function getUserDisplayName(u: any) {
+  if (!u) return '';
+  const full = [u.firstName, u.middleName, u.lastName].filter(Boolean).join(' ').trim();
+  return (
+    String(u.name || u.fullName || full || u.employeeName || u.username || '').trim() ||
+    (u.email ? String(u.email).split('@')[0] : String(u.employeeId || ''))
+  );
+}
+
+function buildGoogleCalendarUrl(m: any) {
+  const dt = String(m.meetingDate || '').replace(/-/g, '');
+  const [hh, mm] = String(m.meetingTime || '10:00').split(':').map((n) => parseInt(n, 10) || 0);
+  if (!dt) return 'https://calendar.google.com/calendar/render?action=TEMPLATE';
+  const startStr = `${dt}T${String(hh).padStart(2, '0')}${String(mm).padStart(2, '0')}00`;
+  const endHour = (hh + 1) % 24;
+  const endStr = `${dt}T${String(endHour).padStart(2, '0')}${String(mm).padStart(2, '0')}00`;
+  const freqs = (m.taskItems || []).map((t: any) => String(t.frequency || '').toLowerCase());
+  const rrule = freqs.some((f: string) => f.includes('daily'))
+    ? 'RRULE:FREQ=DAILY'
+    : freqs.some((f: string) => f.includes('bi-weekly'))
+    ? 'RRULE:FREQ=WEEKLY;INTERVAL=2'
+    : freqs.some((f: string) => f.includes('weekly'))
+    ? 'RRULE:FREQ=WEEKLY'
+    : freqs.some((f: string) => f.includes('monthly'))
+    ? 'RRULE:FREQ=MONTHLY'
+    : '';
+
+  const details = [
+    m.meetLink ? `Google Meet: ${m.meetLink}` : '',
+    ...(m.taskItems || []).map((t: any, i: number) => `${i + 1}. ${t.title}${t.frequency ? ` (${t.frequency})` : ''}`),
+  ].filter(Boolean).join('\n');
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `Emyris: ${m.title || 'Workspace Meeting'}`,
+    dates: `${startStr}/${endStr}`,
+    details,
+  });
+  if (rrule) params.set('recur', rrule);
+  const emails = [m.assignedToEmail, m.meetingWithEmail].filter(Boolean).join(',');
+  if (emails) params.set('add', emails);
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
 function getLoggedInXlaUser() {
   try {
     const raw = sessionStorage.getItem('xla_user') || localStorage.getItem('xla_user');
@@ -175,12 +219,19 @@ export default function Workspace() {
     loadWorkspace();
   }, []);
 
-  const stats = useMemo(() => ({
-    total: meetings.length,
-    scheduled: meetings.filter((m) => m.status === 'scheduled').length,
-    followUp: meetings.filter((m) => m.status === 'follow_up').length,
-    closed: meetings.filter((m) => m.status === 'closed').length,
-  }), [meetings]);
+  const stats = useMemo(() => {
+    const allTasks = meetings.flatMap((m) =>
+      Array.isArray(m.taskItems) && m.taskItems.length > 0
+        ? m.taskItems
+        : [{ status: m.status === 'closed' ? 'closed' : m.status === 'follow_up' ? 'continuing' : 'scheduled' }]
+    );
+    return {
+      total: allTasks.length,
+      scheduled: allTasks.filter((t) => !t.status || t.status === 'scheduled').length,
+      followUp: allTasks.filter((t) => t.status === 'continuing' || t.status === 'postponed').length,
+      closed: allTasks.filter((t) => t.status === 'closed').length,
+    };
+  }, [meetings]);
 
   const regions = useMemo(() => {
     const set = new Set<string>();
@@ -209,7 +260,7 @@ export default function Workspace() {
     const q = userSearch.trim().toLowerCase();
     if (!q) return users;
     return users.filter((u) =>
-      String(u.name || u.fullName || '').toLowerCase().includes(q) ||
+      getUserDisplayName(u).toLowerCase().includes(q) ||
       String(u.email || '').toLowerCase().includes(q) ||
       String(u.employeeId || '').toLowerCase().includes(q)
     );
@@ -218,7 +269,7 @@ export default function Workspace() {
   const applyParticipantIds = (nextIds: string[]) => {
     setSelectedUserIds(nextIds);
     const chosen = users.filter((x) => nextIds.includes(x.employeeId || x.uid || x._id));
-    const names = chosen.map((x) => x.name || x.fullName).filter(Boolean).join(', ');
+    const names = chosen.map(getUserDisplayName).filter(Boolean).join(', ');
     const emails = chosen.map((x) => x.email).filter((e) => e && String(e).includes('@')).join(', ');
     setNewForm((prev) => ({
       ...prev,
@@ -527,6 +578,7 @@ export default function Workspace() {
 
   const itemsByDate = useMemo(() => {
     const map: Record<string, any[]> = {};
+    const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-`;
     filteredMeetings.forEach((m) => {
       const tasks = m.taskItems || [];
       let hasTaskOnMeetingDate = false;
@@ -536,6 +588,23 @@ export default function Workspace() {
         if (dt) {
           if (!map[dt]) map[dt] = [];
           map[dt].push({ type: 'task', meeting: m, task: t });
+
+          // Project Weekly / Bi-Weekly recurring dates across the visible month
+          const freq = String(t.frequency || '').toLowerCase();
+          if (freq.includes('weekly')) {
+            const stepDays = freq.includes('bi-weekly') ? 14 : 7;
+            const base = new Date(`${dt}T00:00:00`);
+            if (!isNaN(base.getTime())) {
+              for (let k = 1; k <= 5; k++) {
+                const next = new Date(base.getTime() + k * stepDays * 86400000);
+                const nextStr = toYYYYMMDD(next.getFullYear(), next.getMonth(), next.getDate());
+                if (nextStr.startsWith(monthPrefix) && nextStr !== dt) {
+                  if (!map[nextStr]) map[nextStr] = [];
+                  map[nextStr].push({ type: 'task', meeting: m, task: t });
+                }
+              }
+            }
+          }
         }
       });
       if (m.meetingDate && !hasTaskOnMeetingDate) {
@@ -544,7 +613,7 @@ export default function Workspace() {
       }
     });
     return map;
-  }, [filteredMeetings]);
+  }, [filteredMeetings, calYear, calMonth]);
 
   const dayEntries = itemsByDate[selectedDate] || [];
 
@@ -714,13 +783,18 @@ export default function Workspace() {
                     <p className="text-[11px] text-slate-400">Assigned: {m.assignedTo}</p>
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {t ? (
-                        <button onClick={() => openTaskUpdateModal(m, t)} className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-0.5 rounded cursor-pointer">Update Task</button>
-                      ) : (
+                        t.status !== 'closed' ? (
+                          <button onClick={() => openTaskUpdateModal(m, t)} className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-0.5 rounded cursor-pointer">Update Task</button>
+                        ) : (
+                          <span className="text-[10px] text-emerald-400 font-semibold">Closed</span>
+                        )
+                      ) : m.status !== 'closed' ? (
                         <button onClick={() => setUpdateTarget(m)} className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-0.5 rounded cursor-pointer">Update Discussion</button>
-                      )}
+                      ) : null}
                       {m.meetLink && (
                         <a href={m.meetLink} target="_blank" rel="noreferrer" className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded">Join Meet</a>
                       )}
+                      <a href={buildGoogleCalendarUrl(m)} target="_blank" rel="noreferrer" className="text-[10px] bg-slate-800 border border-slate-600 text-slate-200 px-2 py-0.5 rounded">Google Calendar</a>
                     </div>
                   </div>
                 );
@@ -753,7 +827,14 @@ export default function Workspace() {
                         <td className="p-3 font-mono text-slate-400">{idx + 1}</td>
                         <td className="p-3">
                           <div className="font-bold text-white">{m.title}</div>
-                          <div className="text-[11px] text-slate-400">{m.assignedTo}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {m.assignedTo}
+                            {(m.meetingWith || m.meetingWithEmail) && (
+                              <div className="mt-0.5 max-w-[230px] max-h-10 overflow-y-auto text-[10px] text-emerald-300 leading-tight pr-1">
+                                ({m.meetingWith || m.meetingWithEmail})
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="p-3 text-slate-200">{t.title}</td>
                         <td className="p-3 text-slate-300">{formatDDMMYYYY(t.followUpDate)}</td>
@@ -764,7 +845,11 @@ export default function Workspace() {
                         <td className="p-3 text-amber-300">{t.nextDate ? formatDDMMYYYY(t.nextDate) : '-'}</td>
                         <td className="p-3">
                           <div className="flex items-center gap-1.5">
-                            <button onClick={() => openTaskUpdateModal(m, t)} className="bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer">Update</button>
+                            {t.status !== 'closed' ? (
+                              <button onClick={() => openTaskUpdateModal(m, t)} className="bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer">Update</button>
+                            ) : (
+                              <span className="text-[11px] text-emerald-400 font-semibold">Closed</span>
+                            )}
                             <button onClick={() => handleDeleteTaskItem(m.id, t.id)} className="text-red-400 hover:text-red-300 p-1 cursor-pointer"><Trash2 size={13} /></button>
                           </div>
                         </td>
@@ -837,9 +922,14 @@ export default function Workspace() {
                 {m.meetLink && (
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2 text-xs">
                     <a href={m.meetLink} target="_blank" rel="noreferrer" className="text-emerald-400 font-mono truncate hover:underline">{m.meetLink}</a>
-                    <a href={m.meetLink} target="_blank" rel="noreferrer" className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1">
-                      <ExternalLink size={11} /> Join Meet
-                    </a>
+                    <div className="flex items-center gap-1.5">
+                      <a href={buildGoogleCalendarUrl(m)} target="_blank" rel="noreferrer" className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-semibold px-2.5 py-1 rounded flex items-center gap-1">
+                        <Calendar size={11} /> Google Calendar
+                      </a>
+                      <a href={m.meetLink} target="_blank" rel="noreferrer" className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1">
+                        <ExternalLink size={11} /> Join Meet
+                      </a>
+                    </div>
                   </div>
                 )}
 
@@ -856,7 +946,11 @@ export default function Workspace() {
                         </div>
                         <div className="flex items-center gap-2 text-[11px] text-slate-400">
                           <span>{t.frequency || formatDDMMYYYY(t.followUpDate)}</span>
-                          <button onClick={() => openTaskUpdateModal(m, t)} className="text-amber-300 hover:underline font-semibold cursor-pointer">Update</button>
+                          {t.status !== 'closed' ? (
+                            <button onClick={() => openTaskUpdateModal(m, t)} className="text-amber-300 hover:underline font-semibold cursor-pointer">Update</button>
+                          ) : (
+                            <span className="text-emerald-400 font-semibold">Closed</span>
+                          )}
                         </div>
                       </div>
                     );
@@ -942,7 +1036,7 @@ export default function Workspace() {
                         return (
                           <label key={uid} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-800 text-xs cursor-pointer">
                             <input type="checkbox" checked={checked} onChange={() => toggleUserSelection(u)} />
-                            <span className="text-white font-medium">{u.name || u.fullName}</span>
+                            <span className="text-white font-medium">{getUserDisplayName(u)}</span>
                             <span className="text-slate-400 text-[11px] truncate">{u.email}</span>
                           </label>
                         );
@@ -979,7 +1073,17 @@ export default function Workspace() {
                       <span className="sm:col-span-1 text-xs font-mono text-slate-400">{idx + 1}.</span>
                       <input value={item.title} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].title = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} placeholder="Task description..." className="sm:col-span-5 bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white" />
                       <input type="date" value={item.followUpDate} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].followUpDate = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} className="sm:col-span-3 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-white" />
-                      <input value={item.frequency} onChange={(e) => { const u = [...newForm.taskItems]; u[idx].frequency = e.target.value; setNewForm({ ...newForm, taskItems: u }); }} placeholder="or Weekly" className="sm:col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-white" />
+                      <select
+                        value={item.frequency}
+                        onChange={(e) => { const u = [...newForm.taskItems]; u[idx].frequency = e.target.value; setNewForm({ ...newForm, taskItems: u }); }}
+                        className="sm:col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
+                      >
+                        <option value="">Once</option>
+                        <option value="Daily">Daily</option>
+                        <option value="Weekly">Weekly</option>
+                        <option value="Bi-Weekly">Bi-Weekly</option>
+                        <option value="Monthly">Monthly</option>
+                      </select>
                       {newForm.taskItems.length > 1 && (
                         <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: newForm.taskItems.filter((_, i) => i !== idx) })} className="sm:col-span-1 text-red-400 cursor-pointer flex justify-center"><Trash2 size={13} /></button>
                       )}

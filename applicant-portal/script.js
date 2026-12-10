@@ -1393,7 +1393,7 @@ async function renderEmployeeWorkspaceTasks(app, customContainer) {
                                 ${t.discussion ? '• Note: ' + t.discussion : ''}
                             </div>
                         </div>
-                        <button class="btn btn-sm" style="background:#f59e0b;color:#0f172a;font-weight:700;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;" onclick="openEmpTaskUpdateModal('${m.id}', '${t.id}')">Update Task</button>
+                        ${t.status !== 'closed' ? `<button class="btn btn-sm" style="background:#f59e0b;color:#0f172a;font-weight:700;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;" onclick="openEmpTaskUpdateModal('${m.id}', '${t.id}')">Update Task</button>` : '<span style="color:#6ee7b7;font-size:11px;font-weight:700;">Closed</span>'}
                     </div>
                 `).join('')}
             </div>
