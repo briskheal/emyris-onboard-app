@@ -22,6 +22,7 @@ const PayrunSystem: React.FC = () => {
     const [emailSuccess, setEmailSuccess] = useState('');
     const [finalizing, setFinalizing] = useState(false);
     const [wiping, setWiping] = useState(false);
+    const [savingRowKey, setSavingRowKey] = useState<string | null>(null);
     
     const [payrunMonth, setPayrunMonth] = useState(new Date().toLocaleString('default', { month: 'long' }));
     const [payrunYear, setPayrunYear] = useState(new Date().getFullYear().toString());
@@ -194,6 +195,8 @@ const PayrunSystem: React.FC = () => {
         p.penaltyDays = days;
         p.salDed = Math.round(days * parseFloat(p.dailyRate));
         p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
+        p.isDirty = true;
+        p.rowSaved = false;
         setPreviews(updated);
     };
 
@@ -203,6 +206,8 @@ const PayrunSystem: React.FC = () => {
         const p = updated[index];
         p.ptDed = val;
         p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
+        p.isDirty = true;
+        p.rowSaved = false;
         setPreviews(updated);
     };
 
@@ -212,6 +217,8 @@ const PayrunSystem: React.FC = () => {
         const p = updated[index];
         p.pfDed = val;
         p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
+        p.isDirty = true;
+        p.rowSaved = false;
         setPreviews(updated);
     };
 
@@ -221,6 +228,8 @@ const PayrunSystem: React.FC = () => {
         const p = updated[index];
         p.expense = val;
         p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
+        p.isDirty = true;
+        p.rowSaved = false;
         setPreviews(updated);
     };
 
@@ -230,8 +239,34 @@ const PayrunSystem: React.FC = () => {
         const p = { ...updated[index] };
         p.advDed = val;
         p.finalSalary = Math.round(parseFloat(p.baseNetSalary) - parseFloat(p.salDed || 0) - parseFloat(p.ptDed || 0) - parseFloat(p.pfDed || 0) - parseFloat(p.loanDed || 0) - parseFloat(p.advDed || 0) + parseFloat(p.expense || 0));
+        p.isDirty = true;
+        p.rowSaved = false;
         updated[index] = p;
         setPreviews(updated);
+    };
+
+    const saveRow = async (index: number) => {
+        const row = previews[index];
+        const key = row.empCode || row.email || String(index);
+        setSavingRowKey(key);
+        try {
+            const res = await api.post('/admin/save-payrun-row', {
+                month: payrunMonth,
+                year: payrunYear,
+                row
+            });
+            if (res.data.success) {
+                const updated = [...previews];
+                updated[index] = { ...updated[index], isDirty: false, rowSaved: true };
+                setPreviews(updated);
+            } else {
+                alert(res.data.error || 'Failed to save row.');
+            }
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'Failed to save row.');
+        } finally {
+            setSavingRowKey(null);
+        }
     };
 
     const handleEmailToggle = (index: number, checked: boolean) => {
@@ -440,9 +475,8 @@ const PayrunSystem: React.FC = () => {
     return (
         <div style={{ padding: '0', width: '100%', maxWidth: '100%', margin: '0' }}>
             <div className="dash-card" style={{ padding: '1rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', width: '100%', paddingBottom: '10px', borderBottom: '1px solid #334155' }}>
-                    <h2 style={{ fontSize: '1.75rem', fontWeight: 'bold', margin: '0' }}>Payrun & Attendance Module</h2>
-                    
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', width: '100%', paddingBottom: '6px', borderBottom: '1px solid #334155' }}>
+                    <h2 style={{ fontSize: '1.05rem', fontWeight: '700', margin: '0', letterSpacing: '0.01em' }}>Payrun & Attendance Module</h2>
                 </div>
 
                 {error && (
@@ -458,11 +492,11 @@ const PayrunSystem: React.FC = () => {
                     </div>
                 )}
 
-                <div style={{ display: 'flex', gap: '15px', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', background: 'rgba(255,255,255,0.02)', padding: '20px', borderRadius: '8px', border: '1px solid #334155' }}>
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', justifyContent: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', background: 'rgba(255,255,255,0.02)', padding: '8px 14px', borderRadius: '8px', border: '1px solid #334155' }}>
                     <div style={{ position: 'relative' }}>
                     <div 
                       className="form-control" 
-                      style={{ width: '130px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '1rem', padding: '8px', userSelect: 'none', background: '#0f172a', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}
+                      style={{ width: '115px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', padding: '5px 8px', userSelect: 'none', background: '#0f172a', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}
                       onClick={() => setShowMonthPicker(!showMonthPicker)}
                     >
                       <span>{payrunMonth}</span>
@@ -496,28 +530,28 @@ const PayrunSystem: React.FC = () => {
                       </div>
                     )}
                   </div>
-                    <select className="form-control" value={payrunYear} onChange={e => setPayrunYear(e.target.value)} style={{ width: 'auto', fontSize: '1rem', padding: '8px' }}>
+                    <select className="form-control" value={payrunYear} onChange={e => setPayrunYear(e.target.value)} style={{ width: 'auto', fontSize: '0.85rem', padding: '5px 8px' }}>
                         {[2023, 2024, 2025, 2026, 2027, 2028].map(y => <option key={y} value={y}>{y}</option>)}
                     </select>
                     {isFinalized && (
-                        <div style={{ display: 'flex', alignItems: 'center', backgroundColor: '#10b981', color: 'white', padding: '8px 12px', borderRadius: '6px', fontWeight: 'bold', fontSize: '0.9rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', backgroundColor: '#10b981', color: 'white', padding: '5px 10px', borderRadius: '6px', fontWeight: 'bold', fontSize: '0.8rem' }}>
                             <CheckCircle size={16} style={{ marginRight: '6px' }} />
                             FINALIZED
                         </div>
                     )}
-                    <button onClick={handleSyncCRM} disabled={loadingPreview} className="btn btn-primary" style={{ padding: '10px 20px', fontSize: '1rem', fontWeight: 'bold', backgroundColor: '#3b82f6', color: '#fff', border: 'none', borderRadius: '6px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
+                    <button onClick={handleSyncCRM} disabled={loadingPreview} className="btn btn-primary" style={{ padding: '6px 14px', fontSize: '0.85rem', fontWeight: 'bold', backgroundColor: '#3b82f6', color: '#fff', border: 'none', borderRadius: '6px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
                         <Upload size={16} style={{ marginRight: '8px' }} />
                         {loadingPreview ? 'Syncing...' : 'Sync with CRM'}
                     </button>
-                    <button className="btn" style={{ padding: '10px 20px', fontSize: '1rem', fontWeight: 'bold', backgroundColor: '#f8f9fa', color: '#333', border: '1px solid #ddd', borderRadius: '6px', display: 'flex', alignItems: 'center' }} onClick={exportToExcel}>
+                    <button className="btn" style={{ padding: '6px 14px', fontSize: '0.85rem', fontWeight: 'bold', backgroundColor: '#f8f9fa', color: '#333', border: '1px solid #ddd', borderRadius: '6px', display: 'flex', alignItems: 'center' }} onClick={exportToExcel}>
                         <Download size={16} style={{ marginRight: '8px' }}/> Export Excel
                     </button>
                 </div>
 
                 {previews.length > 0 && (
                     <>
-                        <div className="table-responsive" style={{ marginBottom: '1.5rem', overflow: 'visible' }}>
-                            <table className="data-table" style={{ width: '100%' }}>
+                        <div className="table-responsive" style={{ marginBottom: '1rem', maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', overflowX: 'auto', border: '1px solid rgba(148, 163, 184, 0.18)', borderRadius: '6px' }}>
+                            <table className="data-table" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
                                 <thead>
                                     <tr>
                                         <th style={{ width: '50px', textAlign: 'center' }}>
@@ -588,6 +622,28 @@ const PayrunSystem: React.FC = () => {
                                                     </button>
                                                     <button onClick={() => downloadPdf(p)} disabled={generatingPdf === p.empCode} style={{ background: 'none', border: 'none', color: '#28a745', cursor: 'pointer', opacity: generatingPdf === p.empCode ? 0.5 : 1 }} title="Download PDF">
                                                         <Download size={18} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => saveRow(idx)}
+                                                        disabled={savingRowKey === (p.empCode || p.email || String(idx))}
+                                                        style={{
+                                                            background: p.isDirty ? 'rgba(245, 158, 11, 0.16)' : p.rowSaved ? 'rgba(16, 185, 129, 0.14)' : 'rgba(148, 163, 184, 0.1)',
+                                                            border: `1px solid ${p.isDirty ? 'rgba(245, 158, 11, 0.55)' : p.rowSaved ? 'rgba(16, 185, 129, 0.45)' : 'rgba(148, 163, 184, 0.25)'}`,
+                                                            color: p.isDirty ? '#fbbf24' : p.rowSaved ? '#10b981' : '#94a3b8',
+                                                            cursor: 'pointer',
+                                                            borderRadius: '5px',
+                                                            padding: '3px 7px',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '3px',
+                                                            fontSize: '0.7rem',
+                                                            fontWeight: 600,
+                                                            opacity: savingRowKey === (p.empCode || p.email || String(idx)) ? 0.5 : 1
+                                                        }}
+                                                        title={p.isDirty ? 'Save changes for this employee' : p.rowSaved ? 'Saved' : 'Save row'}
+                                                    >
+                                                        <Save size={13} />
+                                                        <span>{savingRowKey === (p.empCode || p.email || String(idx)) ? '...' : p.rowSaved && !p.isDirty ? 'Saved' : 'Save'}</span>
                                                     </button>
                                                 </div>
                                             </td>

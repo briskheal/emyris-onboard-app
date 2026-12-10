@@ -4484,6 +4484,16 @@ router.get('/payrun-preview', async (req, res) => {
         }
 
         const company = await Company.findOne() || {};
+        const draftKey = `${month}_${year}`;
+        const savedDrafts = (forceCsv !== 'true' && company.templateSettings?.payrunDrafts?.[draftKey]) || {};
+        const mergedPreviews = previews.map(p => {
+            const key = p.empCode || p.email;
+            if (key && savedDrafts[key]) {
+                return { ...p, ...savedDrafts[key], rowSaved: true };
+            }
+            return p;
+        });
+
         const mailConfig = {
             emailMessage: company.templateSettings?.payrunEmailMessage || 'Please find attached your salary slip for this month.',
             preparedBy: company.templateSettings?.payrunPreparedBy || 'Medorn HRMS Software',
@@ -4492,10 +4502,73 @@ router.get('/payrun-preview', async (req, res) => {
             signatureId: company.activeSignatureId || null
         };
 
-        res.json({ success: true, previews, mailConfig });
+        res.json({ success: true, previews: mergedPreviews, mailConfig });
     } catch (e) {
         console.error('Payrun preview error:', e);
         res.status(500).json({ error: 'Failed to generate payrun preview' });
+    }
+});
+
+router.post('/save-payrun-row', async (req, res) => {
+    try {
+        const { month, year, row } = req.body;
+        if (!month || !year || !row) return res.status(400).json({ error: 'Missing month, year, or row payload' });
+
+        const rowKey = row.empCode || row.email;
+        if (!rowKey) return res.status(400).json({ error: 'Employee identifier missing' });
+
+        // 1. Save draft in Company.templateSettings.payrunDrafts
+        const company = await Company.findOne();
+        if (company) {
+            const currentSettings = company.templateSettings || {};
+            const currentDrafts = currentSettings.payrunDrafts || {};
+            const draftKey = `${month}_${year}`;
+            const monthDrafts = { ...(currentDrafts[draftKey] || {}) };
+            const cleanRow = { ...row, isDirty: false, rowSaved: true };
+            monthDrafts[rowKey] = cleanRow;
+
+            await Company.updateOne(
+                { _id: company._id },
+                {
+                    $set: {
+                        templateSettings: {
+                            ...currentSettings,
+                            payrunDrafts: {
+                                ...currentDrafts,
+                                [draftKey]: monthDrafts
+                            }
+                        }
+                    }
+                }
+            );
+        }
+
+        // 2. If month is already finalized in Payslip, update matching Payslip row as well
+        const savedPayslips = await Payslip.find({ month, year });
+        if (savedPayslips && savedPayslips.length > 0) {
+            const target = savedPayslips.find(ps =>
+                (row.empCode && ps.calculatedSalaryBreakup?.empCode === row.empCode) ||
+                (row.email && ps.email === row.email)
+            );
+            if (target) {
+                await Payslip.updateOne(
+                    { _id: target._id },
+                    {
+                        $set: {
+                            payableDays: row.payableDays,
+                            totalDays: row.totalMonthDays,
+                            grossSalary: parseFloat(row.finalSalary) || 0,
+                            calculatedSalaryBreakup: { ...row, isDirty: false, rowSaved: true }
+                        }
+                    }
+                );
+            }
+        }
+
+        res.json({ success: true, message: `Saved ${row.empName || rowKey}` });
+    } catch (e) {
+        console.error('Save payrun row error:', e);
+        res.status(500).json({ error: 'Failed to save row' });
     }
 });
 
@@ -4570,6 +4643,21 @@ router.post('/finalize-payrun', async (req, res) => {
         }));
 
         await Payslip.create(toInsert);
+
+        // Clear any pending row drafts for this month/year now that it is finalized
+        try {
+            const company = await Company.findOne();
+            if (company && company.templateSettings?.payrunDrafts?.[`${month}_${year}`]) {
+                const updatedDrafts = { ...company.templateSettings.payrunDrafts };
+                delete updatedDrafts[`${month}_${year}`];
+                await Company.updateOne(
+                    { _id: company._id },
+                    { $set: { templateSettings: { ...company.templateSettings, payrunDrafts: updatedDrafts } } }
+                );
+            }
+        } catch (draftErr) {
+            console.error('Error clearing payrun drafts on finalize:', draftErr);
+        }
 
         const filePath = path.join(__dirname, '../Attendance/LATEST_ATTENDANCE.xlsx');
         if (fs.existsSync(filePath)) {
