@@ -1317,13 +1317,12 @@ function renderApplicantDashboard() {
 let _empWorkspaceMeetings = [];
 let _empWorkspaceApp = null;
 
-async function renderEmployeeWorkspaceTasks(app) {
-    _empWorkspaceApp = app;
-    const anchor = document.getElementById('pendingExamsSection') || document.getElementById('onboardingTimeline')?.closest('.dash-card') || document.getElementById('applicantDashboard');
-    if (!anchor) return;
-
-    let box = document.getElementById('employeeWorkspaceTasksSection');
+async function renderEmployeeWorkspaceTasks(app, customContainer) {
+    _empWorkspaceApp = app || _empWorkspaceApp || currentApplicant;
+    let box = customContainer || document.getElementById('employeeWorkspaceTasksSection');
     if (!box) {
+        const anchor = document.getElementById('pendingExamsSection') || document.getElementById('onboardingTimeline')?.closest('.dash-card') || document.getElementById('applicantDashboard');
+        if (!anchor) return;
         box = document.createElement('div');
         box.id = 'employeeWorkspaceTasksSection';
         box.className = 'dash-card';
@@ -1477,6 +1476,122 @@ async function submitEmpTaskUpdate(meetingId, taskId) {
     } catch (err) {
         alert(err.message || 'Failed to update task');
     }
+}
+
+// Inject "Assigned Tasks" into the React Applicant Portal Sidebar (#react-applicant-root)
+function injectReactWorkspaceSidebarTab() {
+    const root = document.getElementById('react-applicant-root');
+    if (!root) return;
+
+    const buttons = Array.from(root.querySelectorAll('button'));
+    const assignedTestsBtn = buttons.find((b) => b.textContent && b.textContent.includes('Assigned Tests'));
+    if (!assignedTestsBtn || !assignedTestsBtn.parentElement) return;
+
+    const sidebar = assignedTestsBtn.parentElement;
+    if (document.getElementById('empWsSidebarBtn')) return;
+
+    // Find main content column (sibling of sidebar container that holds the "Welcome back" banner / cards)
+    const layoutRow = sidebar.closest('div')?.parentElement;
+    const contentCol = layoutRow ? Array.from(layoutRow.children).find((el) => el !== sidebar && el !== sidebar.parentElement && el.querySelector('h1,h2,h3')) : null;
+
+    const wsBtn = document.createElement('button');
+    wsBtn.id = 'empWsSidebarBtn';
+    wsBtn.type = 'button';
+    const inactiveRef = buttons.find((b) => b.textContent && b.textContent.includes('Confirmation Process')) || assignedTestsBtn;
+    wsBtn.style.cssText = inactiveRef.style.cssText;
+    wsBtn.style.background = 'transparent';
+    wsBtn.style.border = 'none';
+    wsBtn.innerHTML = `📋 <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Assigned Tasks</span> <span id="empWsBadgeCount" style="display:none;background:#10b981;color:#fff;padding:1px 7px;border-radius:12px;font-size:0.72rem;margin-left:auto;font-weight:800;">0</span>`;
+
+    // Pre-fetch count for badge
+    const appCtx = _empWorkspaceApp || currentApplicant || (() => {
+        try { return JSON.parse(localStorage.getItem('currentApplicant') || 'null'); } catch { return null; }
+    })() || (() => {
+        const text = root.innerText || '';
+        const emailMatch = text.match(/Email:\s*([^\s]+@[^\s]+)/i);
+        const nameMatch = text.match(/Welcome back,\s*([^\n!]+)/i);
+        return emailMatch ? { email: emailMatch[1].trim(), fullName: nameMatch ? nameMatch[1].trim() : '' } : null;
+    })();
+    if (appCtx) {
+        _empWorkspaceApp = appCtx;
+        const qs = new URLSearchParams({ email: appCtx.email || '', name: appCtx.fullName || '', empCode: appCtx.empCode || '' });
+        fetch('/api/applicant/workspace-tasks?' + qs.toString())
+            .then((r) => r.json())
+            .then((d) => {
+                const openCount = (d.meetings || []).reduce((acc, m) => acc + (m.taskItems || []).filter((t) => t.status !== 'closed').length, 0);
+                const badge = document.getElementById('empWsBadgeCount');
+                if (badge && openCount > 0) {
+                    badge.textContent = String(openCount);
+                    badge.style.display = 'inline-block';
+                }
+            })
+            .catch(() => {});
+    }
+
+    const restoreReactContent = () => {
+        const panel = document.getElementById('empWsReactPanel');
+        if (panel) panel.style.display = 'none';
+        wsBtn.style.background = 'transparent';
+        wsBtn.style.boxShadow = 'none';
+        if (contentCol) {
+            Array.from(contentCol.children).forEach((ch) => {
+                if (ch.id !== 'empWsReactPanel' && ch.dataset.empWsHidden === '1') {
+                    ch.style.display = ch.dataset.empWsPrevDisplay || '';
+                    delete ch.dataset.empWsHidden;
+                }
+            });
+        }
+    };
+
+    // Hide our panel when user clicks any native React sidebar tab
+    buttons.forEach((b) => {
+        if (b.id !== 'empWsSidebarBtn' && !b.dataset.empWsBound) {
+            b.dataset.empWsBound = '1';
+            b.addEventListener('click', restoreReactContent);
+        }
+    });
+
+    wsBtn.addEventListener('click', () => {
+        const targetCol = contentCol || root.querySelector('h2')?.closest('div')?.parentElement;
+        if (!targetCol) return;
+
+        // Highlight Assigned Tasks button
+        wsBtn.style.background = 'linear-gradient(135deg, #059669, #10b981)';
+        wsBtn.style.color = '#fff';
+        wsBtn.style.boxShadow = '0 4px 15px rgba(16,185,129,0.35)';
+
+        // Hide native React tab cards below header
+        Array.from(targetCol.children).forEach((ch, idx) => {
+            if (idx > 0 && ch.id !== 'empWsReactPanel') {
+                ch.dataset.empWsPrevDisplay = ch.style.display;
+                ch.dataset.empWsHidden = '1';
+                ch.style.display = 'none';
+            }
+        });
+
+        let panel = document.getElementById('empWsReactPanel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'empWsReactPanel';
+            panel.style.cssText = 'background:#0f172a;border:1px solid rgba(16,185,129,0.4);border-radius:16px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,0.4);margin-top:16px;';
+            targetCol.appendChild(panel);
+        }
+        panel.style.display = 'block';
+        renderEmployeeWorkspaceTasks(_empWorkspaceApp || currentApplicant, panel);
+    });
+
+    assignedTestsBtn.insertAdjacentElement('afterend', wsBtn);
+}
+
+if (typeof window !== 'undefined' && typeof MutationObserver !== 'undefined') {
+    window.addEventListener('DOMContentLoaded', () => {
+        const root = document.getElementById('react-applicant-root');
+        if (root) {
+            const obs = new MutationObserver(() => injectReactWorkspaceSidebarTab());
+            obs.observe(root, { childList: true, subtree: true });
+            setTimeout(injectReactWorkspaceSidebarTab, 600);
+        }
+    });
 }
 
 // --- LEGACY VOICE DETAILING STUDIO (AI LAB & SELF-MODULATION PLAYER) ---
