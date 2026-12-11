@@ -323,19 +323,21 @@ export default function Workspace() {
     });
   }, [meetings, statusFilter, regionFilter, searchQuery]);
 
+  const getUserKey = (u: any) => String(u?.employeeId || u?.empCode || u?.uid || u?._id || u?.id || u?.email || '');
+
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
     if (!q) return users;
     return users.filter((u) =>
       getUserDisplayName(u).toLowerCase().includes(q) ||
       String(u.email || '').toLowerCase().includes(q) ||
-      String(u.employeeId || '').toLowerCase().includes(q)
+      String(u.employeeId || u.empCode || '').toLowerCase().includes(q)
     );
   }, [users, userSearch]);
 
   const applyParticipantIds = (nextIds: string[]) => {
     setSelectedUserIds(nextIds);
-    const chosen = users.filter((x) => nextIds.includes(x.employeeId || x.uid || x._id));
+    const chosen = users.filter((x) => nextIds.includes(getUserKey(x)));
     const names = chosen.map(getUserDisplayName).filter(Boolean).join(', ');
     const emails = chosen.map((x) => x.email).filter((e) => e && String(e).includes('@')).join(', ');
     setNewForm((prev) => ({
@@ -346,7 +348,8 @@ export default function Workspace() {
   };
 
   const toggleUserSelection = (u: any) => {
-    const uid = u.employeeId || u.uid || u._id;
+    const uid = getUserKey(u);
+    if (!uid) return;
     const nextIds = selectedUserIds.includes(uid)
       ? selectedUserIds.filter((id) => id !== uid)
       : [...selectedUserIds, uid];
@@ -354,7 +357,7 @@ export default function Workspace() {
   };
 
   const toggleSelectAllUsers = () => {
-    const allFilteredIds = filteredUsers.map((u) => u.employeeId || u.uid || u._id);
+    const allFilteredIds = filteredUsers.map((u) => getUserKey(u)).filter(Boolean);
     const allSelected = allFilteredIds.length > 0 && allFilteredIds.every((id) => selectedUserIds.includes(id));
     if (allSelected) {
       applyParticipantIds(selectedUserIds.filter((id) => !allFilteredIds.includes(id)));
@@ -1155,7 +1158,7 @@ export default function Workspace() {
                       className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
                     />
                     <button type="button" onClick={toggleSelectAllUsers} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-[11px] font-bold px-2.5 py-2 rounded-lg cursor-pointer whitespace-nowrap">
-                      {filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.includes(u.employeeId || u.uid || u._id)) ? 'Clear All' : 'Select All'}
+                      {filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.includes(getUserKey(u))) ? 'Clear All' : 'Select All'}
                     </button>
                     {userDropdownOpen && (
                       <button type="button" onClick={() => setUserDropdownOpen(false)} className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap">
@@ -1168,7 +1171,7 @@ export default function Workspace() {
                       {filteredUsers.length === 0 ? (
                         <div className="text-xs text-slate-500 px-2 py-1">No matching employees</div>
                       ) : filteredUsers.map((u) => {
-                        const uid = u.employeeId || u.uid || u._id;
+                        const uid = getUserKey(u);
                         const checked = selectedUserIds.includes(uid);
                         return (
                           <label key={uid} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-800 text-xs cursor-pointer">
