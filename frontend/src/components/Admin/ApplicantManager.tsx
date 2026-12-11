@@ -96,7 +96,7 @@ const ApplicantManager: React.FC = () => {
   }
 
   return (
-    <div className="dash-card" style={{ height: '100%' }}>
+    <div className="dash-card" style={{ minHeight: '100%', height: 'auto', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <h2>Applicant Management</h2>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -117,7 +117,7 @@ const ApplicantManager: React.FC = () => {
               }}>
                 <div style={{ marginBottom: '8px', textAlign: 'center' }}>
                    <button 
-                     onClick={() => { setFilterMonth('all'); setShowMonthPicker(false); }}
+                     onClick={() => { setFilterMonth('all'); setFilterYear('all'); setShowMonthPicker(false); }}
                      style={{ 
                        width: '100%', padding: '6px', background: filterMonth === 'all' ? 'var(--primary)' : 'transparent', 
                        border: filterMonth === 'all' ? 'none' : '1px solid rgba(255,255,255,0.1)', color: '#fff', borderRadius: '4px', cursor: 'pointer',
@@ -170,7 +170,7 @@ const ApplicantManager: React.FC = () => {
       {loading ? (
         <div style={{ textAlign: 'center', padding: '2rem' }}>Loading applicants...</div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 185px)' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', border: '1px solid rgba(255, 255, 255, 0.15)', fontSize: '0.9rem' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.15)', backgroundColor: 'rgba(255, 255, 255, 0.05)', color: '#cbd5e1' }}>

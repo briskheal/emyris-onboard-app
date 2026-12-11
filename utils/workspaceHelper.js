@@ -106,7 +106,7 @@ function formatDateDDMMYYYY(text) {
 }
 
 async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
-  const recipients = Array.from(
+  let recipients = Array.from(
     new Set(
       (Array.isArray(toEmails) ? toEmails : [toEmails])
         .flatMap((e) => String(e || '').split(','))
@@ -114,6 +114,21 @@ async function sendWorkspaceMail({ toEmails, subject, htmlBody }) {
         .filter((e) => e.includes('@'))
     )
   );
+
+  // Exclude any applicant/employee whose Access toggle is OFF (canLogin === false) or rejected
+  try {
+    const { Applicant } = require('../db');
+    if (Applicant && recipients.length > 0) {
+      const allApps = await Applicant.find({}).catch(() => []);
+      const blocked = new Set(
+        allApps
+          .filter((a) => a.canLogin === false || String(a.status || '').toLowerCase() === 'rejected')
+          .map((a) => String(a.email || '').toLowerCase().trim())
+          .filter(Boolean)
+      );
+      recipients = recipients.filter((e) => !blocked.has(e.toLowerCase()));
+    }
+  } catch {}
 
   if (recipients.length === 0) {
     return { sent: false, reason: 'No valid email addresses provided' };
