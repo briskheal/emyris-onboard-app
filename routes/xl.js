@@ -16304,7 +16304,8 @@ router.put('/workspace/tasks/:id', async (req, res) => {
 
         if (body.action === 'update_task_item') {
             const nextStatus = body.status || 'continuing';
-            const entryDate = body.nextDate || body.followUpDate || row.meetingDate;
+            const todayYMD = new Date().toISOString().split('T')[0];
+            const entryDate = body.entryDate || todayYMD;
             const entryNote = String(body.discussion || '').trim();
             const updatedTasks = currentTasks.map((t) => {
                 if (t.id !== body.taskId) return t;
@@ -16312,7 +16313,7 @@ router.put('/workspace/tasks/:id', async (req, res) => {
                 if (prevHistory.length === 0 && (t.discussion || t.nextDate)) {
                     prevHistory = [{
                         id: `th-seed-${Date.now() - 1}`,
-                        date: t.nextDate || t.followUpDate || row.meetingDate,
+                        date: t.updatedAt ? String(t.updatedAt).split('T')[0] : (t.followUpDate || row.meetingDate),
                         status: t.status || 'continuing',
                         discussion: t.discussion || '',
                         author: actorName,
@@ -16321,7 +16322,8 @@ router.put('/workspace/tasks/:id', async (req, res) => {
                 }
                 const newEntry = {
                     id: `th-${Date.now()}`,
-                    date: entryDate || t.followUpDate || row.meetingDate,
+                    date: entryDate,
+                    nextFollowUpDate: body.nextDate || '',
                     status: nextStatus,
                     discussion: entryNote,
                     author: actorName,

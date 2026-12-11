@@ -82,19 +82,49 @@ function buildWhatsAppShareUrl(m: any) {
   return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
+function stripMarkdown(text: string) {
+  return String(text || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/#+\s*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatReadableLines(text: string) {
+  return String(text || '')
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 function getTaskHistoryEntries(meeting: any, task: any) {
-  const list: any[] = [];
-  const seen = new Set<string>();
-  const pushItem = (item: any) => {
-    const key = `${item.date || ''}|${String(item.discussion || '').trim().toLowerCase()}`;
-    if (!item.discussion && !item.date) return;
-    if (seen.has(key)) return;
-    seen.add(key);
-    list.push(item);
+  const nowD = new Date();
+  const todayYMD = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+  const byDiscussion = new Map<string, any>();
+
+  const considerItem = (item: any, fromLog = false) => {
+    const disc = String(item.discussion || '').trim();
+    const dt = String(item.date || '').trim();
+    if (!disc && !dt) return;
+    // Never display a future follow-up date entry as already-discussed
+    if (dt && dt > todayYMD && !fromLog) {
+      // If it came from legacy task.history stamped with nextDate, normalize its date to timestamp/meetingDate if available
+      const fallbackDt = item.timestamp ? String(item.timestamp).split('T')[0] : (meeting?.meetingDate || todayYMD);
+      item = { ...item, date: fallbackDt <= todayYMD ? fallbackDt : todayYMD };
+    }
+    const normDisc = disc.toLowerCase();
+    const key = normDisc || `date:${item.date}`;
+    const existing = byDiscussion.get(key);
+    if (!existing) {
+      byDiscussion.set(key, item);
+    } else if (fromLog && existing.date && item.date && item.date < existing.date) {
+      byDiscussion.set(key, item);
+    }
   };
 
   if (Array.isArray(task.history)) {
-    task.history.forEach((h: any) => pushItem(h));
+    task.history.forEach((h: any) => considerItem(h, false));
   }
 
   // Recover any older per-task logs from meeting.updatesLog
@@ -104,28 +134,33 @@ function getTaskHistoryEntries(meeting: any, task: any) {
       const text = String(log.discussion || '');
       if (prefix.length > 2 && text.includes(prefix)) {
         const cleaned = text.replace(prefix, '').replace(/^\s*\([^)]+\)\s*/, '').trim();
-        pushItem({
+        considerItem({
           id: log.id,
           date: log.meetingDate || (log.timestamp ? String(log.timestamp).split('T')[0] : task.followUpDate),
           status: log.actionType === 'closed' ? 'closed' : 'continuing',
           discussion: cleaned,
-          author: log.author || 'Admin',
+          author: log.author || '',
           timestamp: log.timestamp,
-        });
+        }, true);
       }
     });
   }
 
-  if (list.length === 0 && (task.nextDate || task.discussion)) {
-    pushItem({
-      id: 'latest',
-      date: task.nextDate || task.followUpDate,
-      status: task.status,
-      discussion: task.discussion || '',
-      author: '',
-    });
+  if (byDiscussion.size === 0 && (task.discussion || task.nextDate)) {
+    const fallbackDate = task.updatedAt ? String(task.updatedAt).split('T')[0] : (task.followUpDate || meeting?.meetingDate);
+    if (task.discussion) {
+      considerItem({
+        id: `th-fallback-${task.id}`,
+        date: fallbackDate,
+        status: task.status || 'continuing',
+        discussion: task.discussion || '',
+        author: meeting?.assignedTo || '',
+        timestamp: task.updatedAt,
+      }, false);
+    }
   }
-  return list;
+
+  return Array.from(byDiscussion.values());
 }
 
 function getLoggedInXlaUser() {
@@ -907,41 +942,43 @@ export default function Workspace() {
                             )}
                           </div>
                         </td>
-                        <td className="p-3 text-slate-200">{t.title}</td>
+                        <td className="p-3 text-slate-200 max-w-[230px]"><div className="line-clamp-2" title={t.title}>{t.title}</div></td>
                         <td className="p-3 text-slate-300">{formatDDMMYYYY(t.followUpDate)}</td>
                         <td className="p-3 text-slate-400">{t.frequency || '-'}</td>
                         <td className="p-3">
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
                         </td>
-                        <td className="p-3">
+                        <td className="p-3 max-w-[290px]">
                           {(() => {
                             const entries = getTaskHistoryEntries(m, t);
-                            if (entries.length === 0) return <span className="text-slate-500">-</span>;
+                            const latest = entries.length > 0 ? entries[entries.length - 1] : null;
                             return (
-                              <div className="flex items-start gap-2">
-                                <div className="flex gap-2 overflow-x-auto max-w-[300px] pb-1">
-                                  {entries.map((h: any, hIdx: number) => (
-                                    <div key={h.id || hIdx} className="shrink-0 min-w-[135px] max-w-[190px] bg-slate-900/80 border border-slate-700/80 rounded-md px-2 py-1.5">
-                                      <div className="text-[10px] font-bold text-amber-300 flex items-center justify-between gap-1">
-                                        <span>{formatDDMMYYYY(h.date)}</span>
-                                        {h.author && <span className="text-[9px] text-slate-400 font-normal truncate">{h.author}</span>}
-                                      </div>
-                                      {h.discussion && (
-                                        <div className="text-[11px] text-slate-200 mt-0.5 leading-snug whitespace-normal break-words">
-                                          {h.discussion}
-                                        </div>
-                                      )}
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  {t.nextDate && t.status !== 'closed' && (
+                                    <span className="inline-block text-[10px] font-bold text-amber-300 bg-amber-950/50 border border-amber-800/50 px-1.5 py-0.5 rounded">
+                                      Next: {formatDDMMYYYY(t.nextDate)}
+                                    </span>
+                                  )}
+                                  {latest ? (
+                                    <div className="text-[11px] text-slate-300 leading-snug line-clamp-2" title="Click More Info to read full summary">
+                                      <span className="text-sky-400 font-semibold mr-1">{formatDDMMYYYY(latest.date)}:</span>
+                                      {stripMarkdown(latest.discussion || 'Status updated')}
                                     </div>
-                                  ))}
+                                  ) : !t.nextDate ? (
+                                    <span className="text-slate-500 text-[11px]">-</span>
+                                  ) : null}
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => setHistoryTarget({ meeting: m, task: t })}
-                                  title="Open full vertical discussion history"
-                                  className="shrink-0 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 cursor-pointer"
-                                >
-                                  <History size={11} /> {entries.length}
-                                </button>
+                                {entries.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setHistoryTarget({ meeting: m, task: t })}
+                                    title="Open full readable summary & history"
+                                    className="shrink-0 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[10px] font-bold px-2.5 py-1.5 rounded-md flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                  >
+                                    <History size={11} /> More Info ({entries.length})
+                                  </button>
+                                )}
                               </div>
                             );
                           })()}
@@ -1311,12 +1348,17 @@ export default function Workspace() {
       {/* TASK VERTICAL ACTIVITY HISTORY MODAL */}
       {historyTarget && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-[#1e293b] border border-slate-700 rounded-xl w-full max-w-lg p-4 sm:p-5 space-y-3 shadow-2xl my-4 max-h-[88vh] overflow-y-auto">
+          <div className="bg-[#1e293b] border border-slate-700 rounded-2xl w-full max-w-4xl p-5 sm:p-7 space-y-4 shadow-2xl my-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
               <div>
                 <span className="text-[10px] font-bold uppercase text-sky-400">Complete Task Activity &amp; Discussion Log</span>
                 <h3 className="text-sm sm:text-base font-bold text-white">{historyTarget.task.title}</h3>
-                <p className="text-[11px] text-slate-400">{historyTarget.meeting.title} • Assigned: {formatDDMMYYYY(historyTarget.task.followUpDate || historyTarget.meeting.meetingDate)}</p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {historyTarget.meeting.title} • Follow-Up: {formatDDMMYYYY(historyTarget.task.followUpDate || historyTarget.meeting.meetingDate)}
+                  {historyTarget.task.nextDate && historyTarget.task.status !== 'closed' && (
+                    <span className="ml-2 text-amber-300 font-semibold">• Next Follow-Up: {formatDDMMYYYY(historyTarget.task.nextDate)}</span>
+                  )}
+                </p>
               </div>
               <button onClick={() => setHistoryTarget(null)} className="text-slate-400 hover:text-white cursor-pointer"><X size={18} /></button>
             </div>
@@ -1339,7 +1381,13 @@ export default function Workspace() {
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.cls}`}>{st.label}</span>
                         </div>
                       </div>
-                      <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">{h.discussion || 'Status updated'}</p>
+                      <div className="text-sm text-slate-200 leading-relaxed space-y-1.5 pt-1">
+                        {formatReadableLines(h.discussion || 'Status updated').map((line, lIdx) => (
+                          <p key={lIdx} className="whitespace-pre-line">
+                            {line.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1')}
+                          </p>
+                        ))}
+                      </div>
                     </div>
                   );
                 });
