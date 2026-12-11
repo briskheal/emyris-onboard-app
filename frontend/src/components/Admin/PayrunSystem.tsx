@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Upload, CheckCircle, Download, Mail, Eye, X, AlertCircle, Save, Trash2, Bell, Sliders } from 'lucide-react';
+import { Upload, CheckCircle, Download, Mail, Eye, X, AlertCircle, Save, Trash2, Bell, Sliders, Search } from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -19,6 +19,7 @@ const PayrunSystem: React.FC = () => {
     const [logoId, setLogoId] = useState<string | null>(null);
     const [signatureId, setSignatureId] = useState<string | null>(null);
     const [sendingEmails, setSendingEmails] = useState(false);
+    const [mailProgress, setMailProgress] = useState<{ sent: number; total: number; currentName?: string; failed: number } | null>(null);
     const [emailSuccess, setEmailSuccess] = useState('');
     const [finalizing, setFinalizing] = useState(false);
     const [wiping, setWiping] = useState(false);
@@ -42,6 +43,7 @@ const PayrunSystem: React.FC = () => {
     const [activePfCap, setActivePfCap] = useState<number>(3000);
     const [showEpfModal, setShowEpfModal] = useState(false);
     const [showMailConfig, setShowMailConfig] = useState(false);
+    const [empSearch, setEmpSearch] = useState('');
     const [savingEpfPolicy, setSavingEpfPolicy] = useState(false);
     const [draftEpfMonth, setDraftEpfMonth] = useState('November');
     const [draftEpfYear, setDraftEpfYear] = useState('2026');
@@ -523,6 +525,7 @@ const PayrunSystem: React.FC = () => {
                     failedList.push(`${p.empName} (no email)`);
                     continue;
                 }
+                setMailProgress({ sent: sentCount, total: targets.length, currentName: p.empName, failed: failedList.length });
                 setEmailSuccess(`Sending ${i + 1} / ${targets.length} (${p.empName})...`);
                 try {
                     const pdfBase64 = await generatePdfBase64(p.empCode);
@@ -537,9 +540,11 @@ const PayrunSystem: React.FC = () => {
                     } else {
                         failedList.push(`${p.empName}: ${res.data.error || 'Error'}`);
                     }
+                    setMailProgress({ sent: sentCount, total: targets.length, currentName: p.empName, failed: failedList.length });
                 } catch (itemErr: any) {
                     console.error(`Failed sending to ${p.empName}:`, itemErr);
                     failedList.push(`${p.empName}: ${itemErr.response?.data?.error || itemErr.message || 'Failed'}`);
+                    setMailProgress({ sent: sentCount, total: targets.length, currentName: p.empName, failed: failedList.length });
                 }
             }
 
@@ -773,7 +778,42 @@ const PayrunSystem: React.FC = () => {
                                                 <span style={{ fontSize: '10px', marginTop: '4px' }}>All</span>
                                             </div>
                                         </th>
-                                        <th>Employee Details</th>
+                                        <th style={{ minWidth: '215px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                                <span style={{ whiteSpace: 'nowrap' }}>Employee Details</span>
+                                                <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: 1, maxWidth: '145px' }}>
+                                                    <Search size={12} style={{ position: 'absolute', left: '7px', color: '#94a3b8', pointerEvents: 'none' }} />
+                                                    <input
+                                                        type="text"
+                                                        value={empSearch}
+                                                        onChange={(e) => setEmpSearch(e.target.value)}
+                                                        placeholder="Search..."
+                                                        style={{
+                                                            width: '100%',
+                                                            padding: '3px 18px 3px 22px',
+                                                            fontSize: '0.72rem',
+                                                            fontWeight: 'normal',
+                                                            textTransform: 'none',
+                                                            background: '#0f172a',
+                                                            color: '#e2e8f0',
+                                                            border: '1px solid #334155',
+                                                            borderRadius: '5px',
+                                                            outline: 'none'
+                                                        }}
+                                                    />
+                                                    {empSearch && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEmpSearch('')}
+                                                            title="Clear search"
+                                                            style={{ position: 'absolute', right: '4px', background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0, display: 'flex' }}
+                                                        >
+                                                            <X size={11} />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </th>
                                         <th style={{ textAlign: 'center', minWidth: '175px' }}>Attendance (P/A/L/H)</th>
                                         <th style={{ textAlign: 'center', width: '74px' }}>PT Ded</th>
                                         <th style={{ textAlign: 'center', width: '74px' }}>PF Ded</th>
@@ -785,7 +825,14 @@ const PayrunSystem: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {previews.map((p, idx) => (
+                                    {previews
+                                        .map((p, idx) => ({ p, idx }))
+                                        .filter(({ p }) => {
+                                            if (!empSearch.trim()) return true;
+                                            const q = empSearch.toLowerCase().trim();
+                                            return (p.empName || '').toLowerCase().includes(q) || (p.empCode || '').toLowerCase().includes(q);
+                                        })
+                                        .map(({ p, idx }) => (
                                         <tr key={idx}>
                                             <td style={{ textAlign: 'center' }}>
                                                 <input type="checkbox" checked={!!p.sendEmail} onChange={(e) => handleEmailToggle(idx, e.target.checked)} style={{ cursor: 'pointer', transform: 'scale(1.2)' }}/>
@@ -903,8 +950,30 @@ const PayrunSystem: React.FC = () => {
                                 </button>
                                 <button onClick={sendEmails} disabled={sendingEmails} className="btn btn-primary" style={{ padding: '10px 20px', fontSize: '0.95rem', fontWeight: 'bold', backgroundColor: '#3b82f6', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
                                     <Mail size={16} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
-                                    {sendingEmails ? 'Processing & Sending...' : 'Process All Selected'}
+                                    {sendingEmails ? `Sending (${mailProgress ? mailProgress.sent : 0}/${mailProgress ? mailProgress.total : 0})...` : `Process All Selected (${previews.filter(p => p.sendEmail).length})`}
                                 </button>
+                                {mailProgress && (
+                                    <div style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                        padding: '7px 12px',
+                                        borderRadius: '6px',
+                                        background: 'rgba(15, 23, 42, 0.85)',
+                                        border: `1px solid ${sendingEmails ? 'rgba(56, 189, 248, 0.45)' : 'rgba(16, 185, 129, 0.45)'}`,
+                                        fontSize: '0.82rem',
+                                        color: '#e2e8f0',
+                                        fontWeight: 600
+                                    }}>
+                                        <span style={{ color: '#10b981' }}>Mailed: {mailProgress.sent} / {mailProgress.total}</span>
+                                        {sendingEmails && (
+                                            <span style={{ color: '#fbbf24' }}>• Waiting: {Math.max(0, mailProgress.total - mailProgress.sent - mailProgress.failed)}</span>
+                                        )}
+                                        {mailProgress.failed > 0 && (
+                                            <span style={{ color: '#f87171' }}>• Failed: {mailProgress.failed}</span>
+                                        )}
+                                    </div>
+                                )}
                                 <button onClick={wipePayrun} disabled={wiping || finalizing || previews.length === 0} className="btn btn-danger" style={{ marginLeft: 'auto', padding: '10px 20px', fontSize: '0.95rem', fontWeight: 'bold', backgroundColor: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }} title="Reset all calculations for this month (requires double confirmation)">
                                     <Trash2 size={16} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
                                     {wiping ? 'Resetting...' : 'Reset Month'}
