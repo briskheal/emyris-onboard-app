@@ -1092,8 +1092,8 @@ export default function Workspace() {
                           <div className="flex items-center gap-2 text-[11px] text-slate-400">
                             <span>{t.frequency || formatDDMMYYYY(t.followUpDate)}</span>
                             {entries.length > 0 && (
-                              <button onClick={() => setHistoryTarget({ meeting: m, task: t })} className="text-sky-300 hover:underline font-semibold flex items-center gap-1 cursor-pointer">
-                                <History size={11} /> History ({entries.length})
+                              <button onClick={() => setHistoryTarget({ meeting: m, task: t })} className="bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 px-2 py-0.5 rounded font-semibold flex items-center gap-1 cursor-pointer">
+                                <History size={11} /> More Info ({entries.length})
                               </button>
                             )}
                             {t.status !== 'closed' ? (
@@ -1103,19 +1103,32 @@ export default function Workspace() {
                             )}
                           </div>
                         </div>
-                        {entries.length > 0 && (
-                          <div className="flex gap-2 overflow-x-auto pb-1">
-                            {entries.map((h: any, hIdx: number) => (
-                              <div key={h.id || hIdx} className="shrink-0 min-w-[150px] max-w-[230px] bg-slate-950/80 border border-slate-800 rounded px-2.5 py-1.5">
-                                <div className="text-[10px] font-bold text-amber-300 flex justify-between gap-2">
-                                  <span>{formatDDMMYYYY(h.date)}</span>
-                                  {h.author && <span className="text-slate-400 font-normal truncate">{h.author}</span>}
-                                </div>
-                                {h.discussion && <div className="text-[11px] text-slate-200 mt-0.5 leading-snug">{h.discussion}</div>}
+                        {(() => {
+                          const latest = entries.length > 0 ? entries[entries.length - 1] : null;
+                          if (!latest && !(t.nextDate && t.status !== 'closed')) return null;
+                          return (
+                            <div
+                              onClick={() => entries.length > 0 && setHistoryTarget({ meeting: m, task: t })}
+                              className={`bg-slate-950/70 border border-slate-800/80 rounded px-2.5 py-1.5 flex items-center justify-between gap-2 ${entries.length > 0 ? 'cursor-pointer hover:border-sky-500/40' : ''}`}
+                              title={entries.length > 0 ? 'Click to read full remarks & history' : ''}
+                            >
+                              <div className="min-w-0 flex-1 text-[11px] text-slate-300 leading-snug line-clamp-2">
+                                {t.nextDate && t.status !== 'closed' && (
+                                  <span className="inline-block text-[10px] font-bold text-amber-300 bg-amber-950/50 border border-amber-800/50 px-1.5 py-0.5 rounded mr-2">
+                                    Next: {formatDDMMYYYY(t.nextDate)}
+                                  </span>
+                                )}
+                                {latest && (
+                                  <>
+                                    <span className="text-amber-300 font-bold mr-1.5">{formatDDMMYYYY(latest.date)}</span>
+                                    {latest.author && <span className="text-slate-400 mr-1.5">({latest.author}):</span>}
+                                    <span>{stripMarkdown(latest.discussion || 'Status updated')}</span>
+                                  </>
+                                )}
                               </div>
-                            ))}
-                          </div>
-                        )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
