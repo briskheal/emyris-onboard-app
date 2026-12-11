@@ -98,7 +98,12 @@ const ApplicantManager: React.FC = () => {
   return (
     <div style={{ width: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <h2>Applicant Management</h2>
+        <h2>
+          Applicant Management{' '}
+          <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#34d399' }}>
+            ({filteredApplicants.filter(a => a.canLogin !== false).length} Active)
+          </span>
+        </h2>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <div style={{ position: 'relative' }}>
             <div 
@@ -176,7 +181,7 @@ const ApplicantManager: React.FC = () => {
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.15)', backgroundColor: 'rgba(255, 255, 255, 0.05)', color: '#cbd5e1' }}>
                 <th style={{ padding: '8px 12px', borderRight: '1px solid rgba(255, 255, 255, 0.15)' }}>Name</th>
                 <th style={{ padding: '8px 12px', borderRight: '1px solid rgba(255, 255, 255, 0.15)' }}>Status</th>
-                <th style={{ padding: '8px 12px', borderRight: '1px solid rgba(255, 255, 255, 0.15)' }}>Access</th>
+                <th style={{ padding: '8px 12px', borderRight: '1px solid rgba(255, 255, 255, 0.15)' }}>Access ({filteredApplicants.filter(a => a.canLogin !== false).length})</th>
                 <th style={{ padding: '8px 12px', borderRight: '1px solid rgba(255, 255, 255, 0.15)' }}>Actions</th>
               </tr>
             </thead>
