@@ -320,7 +320,9 @@ router.put('/tasks/:id', async (req, res) => {
 
     if (body.action === 'update_task_item') {
       const nextStatus = body.status || 'continuing';
-      const entryDate = body.nextDate || body.followUpDate || row.meetingDate;
+      const nowD = new Date();
+      const todayYMD = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+      const entryDate = todayYMD;
       const entryNote = String(body.discussion || '').trim();
       const updatedTasks = serialized.taskItems.map((t) => {
         if (t.id !== body.taskId) return t;
@@ -328,7 +330,7 @@ router.put('/tasks/:id', async (req, res) => {
         if (prevHistory.length === 0 && (t.discussion || t.nextDate)) {
           prevHistory = [{
             id: `th-seed-${Date.now() - 1}`,
-            date: t.nextDate || t.followUpDate || row.meetingDate,
+            date: t.followUpDate || row.meetingDate || todayYMD,
             status: t.status || 'continuing',
             discussion: t.discussion || '',
             author: actorName,

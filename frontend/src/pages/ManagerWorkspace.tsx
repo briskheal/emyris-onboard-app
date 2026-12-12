@@ -95,36 +95,72 @@ function buildWhatsAppShareUrl(m: any) {
   return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
+function stripMarkdown(text: string) {
+  return String(text || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/#+\s*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatReadableLines(text: string) {
+  return String(text || '')
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 function getTaskHistoryEntries(meeting: any, task: any) {
-  const list: any[] = [];
-  const seen = new Set<string>();
-  const pushItem = (item: any) => {
-    const key = `${item.date || ''}|${String(item.discussion || '').trim().toLowerCase()}`;
-    if (!item.discussion && !item.date) return;
-    if (seen.has(key)) return;
-    seen.add(key);
-    list.push(item);
+  const nowD = new Date();
+  const todayYMD = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+  const byDiscussion = new Map<string, any>();
+
+  const considerItem = (item: any, fromLog = false) => {
+    const disc = String(item.discussion || '').trim();
+    const dt = String(item.date || '').trim();
+    if (!disc && !dt) return;
+    // Never display a future follow-up date entry as already-discussed
+    if (dt && dt > todayYMD && !fromLog) {
+      const fallbackDt = item.timestamp ? String(item.timestamp).split('T')[0] : (meeting?.meetingDate || todayYMD);
+      item = { ...item, date: fallbackDt <= todayYMD ? fallbackDt : todayYMD };
+    }
+    const normDisc = disc.toLowerCase();
+    const key = normDisc || `date:${item.date}`;
+    const existing = byDiscussion.get(key);
+    if (!existing) {
+      byDiscussion.set(key, item);
+    } else if (fromLog && existing.date && item.date && item.date < existing.date) {
+      byDiscussion.set(key, item);
+    }
   };
-  if (Array.isArray(task.history)) task.history.forEach((h: any) => pushItem(h));
+
+  if (Array.isArray(task.history)) {
+    task.history.forEach((h: any) => considerItem(h, false));
+  }
+
   const prefix = `[${String(task.title || '').trim()}]`;
   if (Array.isArray(meeting?.updatesLog)) {
     [...meeting.updatesLog].reverse().forEach((log: any) => {
       const text = String(log.discussion || '');
       if (prefix.length > 2 && text.includes(prefix)) {
         const cleaned = text.replace(prefix, '').replace(/^\s*\([^)]+\)\s*/, '').trim();
-        pushItem({
+        considerItem({
           id: log.id,
           date: log.meetingDate || (log.timestamp ? String(log.timestamp).split('T')[0] : task.followUpDate),
           status: log.actionType === 'closed' ? 'closed' : 'continuing',
           discussion: cleaned,
           author: log.author || 'Manager',
           timestamp: log.timestamp,
-        });
+        }, true);
       }
     });
   }
-  if (list.length === 0 && (task.nextDate || task.discussion)) {
-    pushItem({ id: 'latest', date: task.nextDate || task.followUpDate, status: task.status, discussion: task.discussion || '', author: '' });
+
+  const list = Array.from(byDiscussion.values());
+  if (list.length === 0 && (task.followUpDate || task.discussion)) {
+    considerItem({ id: 'latest', date: task.followUpDate || meeting?.meetingDate || todayYMD, status: task.status, discussion: task.discussion || '', author: '' });
+    return Array.from(byDiscussion.values());
   }
   return list;
 }
@@ -768,22 +804,50 @@ export default function ManagerWorkspace() {
                       <td style={{ padding: '10px', color: '#cbd5e1' }}>{formatDDMMYYYY(t.followUpDate)}</td>
                       <td style={{ padding: '10px', color: '#94a3b8' }}>{t.frequency || '-'}</td>
                       <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
-                      <td style={{ padding: '10px' }}>
-                        {entries.length === 0 ? <span style={{ color: '#64748b' }}>-</span> : (
-                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', maxWidth: '280px', paddingBottom: '2px' }}>
-                              {entries.map((h: any, hIdx: number) => (
-                                <div key={h.id || hIdx} style={{ flexShrink: 0, minWidth: '125px', maxWidth: '185px', background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', padding: '4px 7px' }}>
-                                  <div style={{ fontSize: '10px', fontWeight: 700, color: '#fcd34d' }}>{formatDDMMYYYY(h.date)}</div>
-                                  {h.discussion && <div style={{ fontSize: '11px', color: '#e2e8f0', marginTop: '2px' }}>{h.discussion}</div>}
-                                </div>
-                              ))}
+                      <td style={{ padding: '10px', maxWidth: '300px' }}>
+                        {(() => {
+                          const latest = entries.length > 0 ? entries[entries.length - 1] : null;
+                          return (
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                              <div style={{ minWidth: 0, flex: 1, display: 'grid', gap: '3px' }}>
+                                {t.nextDate && t.status !== 'closed' && (
+                                  <span style={{ display: 'inline-block', width: 'fit-content', fontSize: '10px', fontWeight: 700, color: '#fcd34d', background: 'rgba(120,53,15,0.45)', border: '1px solid rgba(180,83,9,0.5)', padding: '1px 6px', borderRadius: '4px' }}>
+                                    Next: {formatDDMMYYYY(t.nextDate)}
+                                  </span>
+                                )}
+                                {latest ? (
+                                  <div
+                                    title="Click More Info to read full summary"
+                                    style={{
+                                      fontSize: '11px',
+                                      color: '#cbd5e1',
+                                      lineHeight: 1.35,
+                                      display: '-webkit-box',
+                                      WebkitLineClamp: 2,
+                                      WebkitBoxOrient: 'vertical',
+                                      overflow: 'hidden',
+                                    }}
+                                  >
+                                    <span style={{ color: '#38bdf8', fontWeight: 700, marginRight: '4px' }}>{formatDDMMYYYY(latest.date)}:</span>
+                                    {stripMarkdown(latest.discussion || 'Status updated')}
+                                  </div>
+                                ) : !t.nextDate ? (
+                                  <span style={{ color: '#64748b', fontSize: '11px' }}>-</span>
+                                ) : null}
+                              </div>
+                              {entries.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setHistoryTarget({ meeting: m, task: t })}
+                                  title="Open full readable summary & history"
+                                  style={{ flexShrink: 0, background: 'rgba(14,165,233,0.15)', border: '1px solid rgba(56,189,248,0.4)', color: '#7dd3fc', borderRadius: '6px', padding: '4px 8px', fontSize: '10px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
+                                >
+                                  <History size={11} /> More Info ({entries.length})
+                                </button>
+                              )}
                             </div>
-                            <button onClick={() => setHistoryTarget({ meeting: m, task: t })} style={{ background: '#0f172a', border: '1px solid #475569', color: '#7dd3fc', borderRadius: '5px', padding: '3px 7px', fontSize: '10px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                              <History size={11} /> {entries.length}
-                            </button>
-                          </div>
-                        )}
+                          );
+                        })()}
                       </td>
                       <td style={{ padding: '10px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -836,8 +900,8 @@ export default function ManagerWorkspace() {
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             {entries.length > 0 && (
-                              <button onClick={() => setHistoryTarget({ meeting: m, task: t })} style={{ background: 'none', border: 'none', color: '#7dd3fc', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                <History size={11} /> History ({entries.length})
+                              <button onClick={() => setHistoryTarget({ meeting: m, task: t })} style={{ background: 'rgba(14,165,233,0.15)', border: '1px solid rgba(56,189,248,0.4)', borderRadius: '5px', padding: '2px 7px', color: '#7dd3fc', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                <History size={11} /> More Info ({entries.length})
                               </button>
                             )}
                             {t.status !== 'closed' ? (
@@ -847,6 +911,30 @@ export default function ManagerWorkspace() {
                             )}
                           </div>
                         </div>
+                        {(() => {
+                          const latest = entries.length > 0 ? entries[entries.length - 1] : null;
+                          if (!latest && !t.nextDate) return null;
+                          return (
+                            <div
+                              onClick={() => entries.length > 0 && setHistoryTarget({ meeting: m, task: t })}
+                              title={entries.length > 0 ? 'Click to read full remarks & history' : undefined}
+                              style={{ background: 'rgba(15,23,42,0.75)', border: '1px solid rgba(51,65,85,0.8)', borderRadius: '6px', padding: '6px 9px', cursor: entries.length > 0 ? 'pointer' : 'default', display: 'grid', gap: '3px' }}
+                            >
+                              {t.nextDate && t.status !== 'closed' && (
+                                <span style={{ display: 'inline-block', width: 'fit-content', fontSize: '10px', fontWeight: 700, color: '#fcd34d', background: 'rgba(120,53,15,0.45)', border: '1px solid rgba(180,83,9,0.5)', padding: '1px 6px', borderRadius: '4px' }}>
+                                  Next: {formatDDMMYYYY(t.nextDate)}
+                                </span>
+                              )}
+                              {latest && (
+                                <div style={{ fontSize: '11px', color: '#cbd5e1', lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                  <span style={{ color: '#fcd34d', fontWeight: 700, marginRight: '5px' }}>{formatDDMMYYYY(latest.date)}</span>
+                                  {latest.author && <span style={{ color: '#94a3b8', marginRight: '5px' }}>({latest.author})</span>}
+                                  <span>{stripMarkdown(latest.discussion || 'Status updated')}</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -1011,30 +1099,43 @@ export default function ManagerWorkspace() {
 
       {/* VERTICAL TASK ACTIVITY HISTORY MODAL */}
       {historyTarget && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
-          <div style={{ ...cardStyle, width: '100%', maxWidth: '500px', margin: '12px auto', maxHeight: '88vh', overflowY: 'auto', padding: '18px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #334155', paddingBottom: '8px', marginBottom: '12px' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflowY: 'auto' }}>
+          <div style={{ ...cardStyle, width: '100%', maxWidth: '720px', margin: '12px auto', maxHeight: '88vh', overflowY: 'auto', padding: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #334155', paddingBottom: '10px', marginBottom: '14px', gap: '12px' }}>
               <div>
                 <div style={{ fontSize: '10px', fontWeight: 700, color: '#38bdf8', textTransform: 'uppercase' }}>Complete Task Activity &amp; Discussion Log</div>
-                <strong style={{ color: '#fff', fontSize: '14px' }}>{historyTarget.task.title}</strong>
+                <strong style={{ color: '#fff', fontSize: '15px', display: 'block', marginTop: '2px' }}>{historyTarget.task.title}</strong>
+                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
+                  {historyTarget.meeting.title} • Follow-Up: {formatDDMMYYYY(historyTarget.task.followUpDate || historyTarget.meeting.meetingDate)}
+                  {historyTarget.task.nextDate && historyTarget.task.status !== 'closed' && (
+                    <span style={{ color: '#fcd34d', fontWeight: 700, marginLeft: '8px' }}>• Next Follow-Up: {formatDDMMYYYY(historyTarget.task.nextDate)}</span>
+                  )}
+                </div>
               </div>
-              <button onClick={() => setHistoryTarget(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><X size={16} /></button>
+              <button onClick={() => setHistoryTarget(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><X size={18} /></button>
             </div>
-            <div style={{ display: 'grid', gap: '8px' }}>
+            <div style={{ display: 'grid', gap: '10px' }}>
               {getTaskHistoryEntries(historyTarget.meeting, historyTarget.task).map((h: any, idx: number) => {
                 const st = getBadgeStyle(h.status || 'continuing');
+                const lines = formatReadableLines(h.discussion || 'Status updated');
                 return (
-                  <div key={h.id || idx} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '10px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#fcd34d' }}>#{idx + 1} • {formatDDMMYYYY(h.date)}</span>
+                  <div key={h.id || idx} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', borderBottom: '1px solid rgba(51,65,85,0.6)', paddingBottom: '6px' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#fcd34d' }}>
+                        #{idx + 1} • {formatDDMMYYYY(h.date)} {h.author ? `• ${h.author}` : ''}
+                      </span>
                       <span style={{ padding: '2px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#e2e8f0', whiteSpace: 'pre-line' }}>{h.discussion || 'Status updated'}</div>
+                    <div style={{ display: 'grid', gap: '6px', fontSize: '12px', color: '#e2e8f0', lineHeight: 1.55 }}>
+                      {lines.map((line, li) => (
+                        <p key={li} style={{ margin: 0 }}>{stripMarkdown(line)}</p>
+                      ))}
+                    </div>
                   </div>
                 );
               })}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px', borderTop: '1px solid #334155', paddingTop: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px', borderTop: '1px solid #334155', paddingTop: '10px' }}>
               {historyTarget.task.status !== 'closed' && (
                 <button onClick={() => { const t = historyTarget; setHistoryTarget(null); openTaskUpdate(t.meeting, t.task); }} style={{ background: '#f59e0b', color: '#0f172a', border: 'none', borderRadius: '6px', padding: '6px 12px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>+ Add New Update</button>
               )}
