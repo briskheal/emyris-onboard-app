@@ -977,6 +977,24 @@ export default function ManagerWorkspace() {
                     );
                   })}
                 </div>
+                {Array.isArray(m.updatesLog) && m.updatesLog.length > 0 && (
+                  <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #334155', display: 'grid', gap: '6px' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>
+                      Discussion &amp; Progression Log ({m.updatesLog.length})
+                    </div>
+                    <div style={{ display: 'grid', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
+                      {m.updatesLog.map((log: any, lIdx: number) => (
+                        <div key={log.id || lIdx} style={{ background: 'rgba(15,23,42,0.6)', border: '1px solid #334155', borderRadius: '8px', padding: '8px 10px', fontSize: '11px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: '#94a3b8', marginBottom: '3px' }}>
+                            <strong style={{ color: '#fff' }}>{log.author || 'Admin'} ({log.actionType || 'update'})</strong>
+                            <span>{log.timestamp ? new Date(log.timestamp).toLocaleString('en-IN') : ''}</span>
+                          </div>
+                          <div style={{ color: '#cbd5e1', whiteSpace: 'pre-line', lineHeight: 1.45 }}>{log.discussion}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
