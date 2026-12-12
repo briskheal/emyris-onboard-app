@@ -34,7 +34,9 @@ function parseDateRobust(dateStr) {
 async function runExamReminderCron() {
     try {
         console.log('⏰ Running 48-hourly exam report cron job...');
-        const applicants = await Applicant.find({ status: { $nin: ['rejected'] } });
+        const rawApplicants = await Applicant.find({ status: { $nin: ['rejected', 'cancelled', 'inactive', 'resigned'] } });
+        // Exclude executives whose Access button is turned OFF (canLogin === false) or inactive
+        const applicants = rawApplicants.filter(a => a.canLogin !== false && !['rejected', 'cancelled', 'inactive', 'resigned', 'off'].includes((a.status || '').toLowerCase()));
         
         let reportRows = '';
         let remindersSent = 0;
