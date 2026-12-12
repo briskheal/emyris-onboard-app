@@ -770,100 +770,138 @@ export default function ManagerWorkspace() {
             </div>
           </div>
         ) : activeView === 'sheet' ? (
-          <div style={{ ...cardStyle, padding: 0, overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12px' }}>
-              <thead>
-                <tr style={{ background: '#0f172a', color: '#94a3b8', fontSize: '10px', textTransform: 'uppercase' }}>
-                  <th style={{ padding: '10px' }}>#</th>
-                  <th style={{ padding: '10px' }}>Assignment / Employee</th>
-                  <th style={{ padding: '10px' }}>Task</th>
-                  <th style={{ padding: '10px' }}>Follow Up Dt</th>
-                  <th style={{ padding: '10px' }}>Freq</th>
-                  <th style={{ padding: '10px' }}>Status</th>
-                  <th style={{ padding: '10px' }}>Next Dt &amp; Discussion History</th>
-                  <th style={{ padding: '10px' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredMeetings.flatMap((m) => (m.taskItems || []).map((t: any, i: number) => {
-                  const st = getBadgeStyle(t.status);
-                  const entries = getTaskHistoryEntries(m, t);
-                  return (
-                    <tr key={t.id} style={{ borderTop: '1px solid #334155' }}>
-                      <td style={{ padding: '10px', color: '#94a3b8' }}>{i + 1}</td>
-                      <td style={{ padding: '10px' }}>
-                        <div style={{ fontWeight: 700, color: '#fff' }}>{m.title}</div>
-                        <div style={{ fontSize: '11px', color: '#94a3b8' }}>{m.assignedTo}</div>
-                        {(m.meetingWith || m.meetingWithEmail) && (
-                          <div style={{ maxWidth: '220px', maxHeight: '36px', overflowY: 'auto', fontSize: '10px', color: '#6ee7b7', marginTop: '2px' }}>
-                            ({m.meetingWith || m.meetingWithEmail})
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ padding: '10px' }}>{t.title}</td>
-                      <td style={{ padding: '10px', color: '#cbd5e1' }}>{formatDDMMYYYY(t.followUpDate)}</td>
-                      <td style={{ padding: '10px', color: '#94a3b8' }}>{t.frequency || '-'}</td>
-                      <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
-                      <td style={{ padding: '10px', maxWidth: '300px' }}>
-                        {(() => {
-                          const latest = entries.length > 0 ? entries[entries.length - 1] : null;
+          <div style={{ display: 'grid', gap: '14px' }}>
+            {filteredMeetings.length === 0 ? (
+              <div style={{ ...cardStyle, textAlign: 'center', color: '#64748b', padding: '32px' }}>No tasks or assignments match the current filter.</div>
+            ) : filteredMeetings.map((m, mIdx) => {
+              const tasks = m.taskItems || [];
+              const allClosed = tasks.length > 0 && tasks.every((t: any) => t.status === 'closed');
+              const palette = [
+                { border: '#38bdf8', headerBg: 'rgba(56,189,248,0.10)', badgeBg: 'rgba(56,189,248,0.16)', badgeText: '#7dd3fc' },
+                { border: '#f59e0b', headerBg: 'rgba(245,158,11,0.10)', badgeBg: 'rgba(245,158,11,0.16)', badgeText: '#fcd34d' },
+                { border: '#a78bfa', headerBg: 'rgba(167,139,250,0.10)', badgeBg: 'rgba(167,139,250,0.16)', badgeText: '#c4b5fd' },
+                { border: '#22d3ee', headerBg: 'rgba(34,211,238,0.10)', badgeBg: 'rgba(34,211,238,0.16)', badgeText: '#67e8f9' },
+                { border: '#fb7185', headerBg: 'rgba(251,113,133,0.10)', badgeBg: 'rgba(251,113,133,0.16)', badgeText: '#fda4af' },
+              ];
+              const theme = allClosed
+                ? { border: '#10b981', headerBg: 'rgba(16,185,129,0.12)', badgeBg: 'rgba(16,185,129,0.2)', badgeText: '#6ee7b7' }
+                : palette[mIdx % palette.length];
+              return (
+                <div
+                  key={m.id}
+                  style={{
+                    background: '#1e293b',
+                    border: `2px solid ${theme.border}`,
+                    borderLeft: `6px solid ${theme.border}`,
+                    borderRadius: '12px',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div style={{ background: theme.headerBg, borderBottom: '1px solid #334155', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 800, fontSize: '13px', color: '#fff' }}>{m.title}</span>
+                      <span style={{ fontSize: '11px', color: '#cbd5e1', background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', padding: '2px 7px' }}>
+                        Dt: {formatDDMMYYYY(m.meetingDate)}
+                      </span>
+                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>By: <strong style={{ color: '#e2e8f0' }}>{m.assignedTo}</strong></span>
+                      {(m.meetingWith || m.meetingWithEmail) && (
+                        <span style={{ fontSize: '11px', color: '#6ee7b7', maxWidth: '420px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={m.meetingWith || m.meetingWithEmail}>
+                          ({m.meetingWith || m.meetingWithEmail})
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '10px', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: theme.badgeBg, color: theme.badgeText, border: `1px solid ${theme.border}` }}>
+                      {tasks.length} {tasks.length === 1 ? 'Task' : 'Tasks'} • {allClosed ? 'All Completed' : 'Active'}
+                    </span>
+                  </div>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12px' }}>
+                      <thead>
+                        <tr style={{ background: '#0f172a', color: '#94a3b8', fontSize: '10px', textTransform: 'uppercase' }}>
+                          <th style={{ padding: '8px 10px', width: '40px' }}>#</th>
+                          <th style={{ padding: '8px 10px' }}>Task</th>
+                          <th style={{ padding: '8px 10px', width: '100px' }}>Follow Up Dt</th>
+                          <th style={{ padding: '8px 10px', width: '70px' }}>Freq</th>
+                          <th style={{ padding: '8px 10px', width: '110px' }}>Status</th>
+                          <th style={{ padding: '8px 10px', width: '310px' }}>Next Dt &amp; Discussion History</th>
+                          <th style={{ padding: '8px 10px', width: '105px' }}>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {tasks.map((t: any, i: number) => {
+                          const st = getBadgeStyle(t.status);
+                          const entries = getTaskHistoryEntries(m, t);
                           return (
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                              <div style={{ minWidth: 0, flex: 1, display: 'grid', gap: '3px' }}>
-                                {t.nextDate && t.status !== 'closed' && (
-                                  <span style={{ display: 'inline-block', width: 'fit-content', fontSize: '10px', fontWeight: 700, color: '#fcd34d', background: 'rgba(120,53,15,0.45)', border: '1px solid rgba(180,83,9,0.5)', padding: '1px 6px', borderRadius: '4px' }}>
-                                    Next: {formatDDMMYYYY(t.nextDate)}
-                                  </span>
-                                )}
-                                {latest ? (
-                                  <div
-                                    title="Click More Info to read full summary"
-                                    style={{
-                                      fontSize: '11px',
-                                      color: '#cbd5e1',
-                                      lineHeight: 1.35,
-                                      display: '-webkit-box',
-                                      WebkitLineClamp: 2,
-                                      WebkitBoxOrient: 'vertical',
-                                      overflow: 'hidden',
-                                    }}
-                                  >
-                                    <span style={{ color: '#38bdf8', fontWeight: 700, marginRight: '4px' }}>{formatDDMMYYYY(latest.date)}:</span>
-                                    {stripMarkdown(latest.discussion || 'Status updated')}
-                                  </div>
-                                ) : !t.nextDate ? (
-                                  <span style={{ color: '#64748b', fontSize: '11px' }}>-</span>
-                                ) : null}
-                              </div>
-                              {entries.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setHistoryTarget({ meeting: m, task: t })}
-                                  title="Open full readable summary & history"
-                                  style={{ flexShrink: 0, background: 'rgba(14,165,233,0.15)', border: '1px solid rgba(56,189,248,0.4)', color: '#7dd3fc', borderRadius: '6px', padding: '4px 8px', fontSize: '10px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
-                                >
-                                  <History size={11} /> More Info ({entries.length})
-                                </button>
-                              )}
-                            </div>
+                            <tr key={t.id} style={{ borderTop: '1px solid #334155' }}>
+                              <td style={{ padding: '10px', color: '#94a3b8' }}>{i + 1}</td>
+                              <td style={{ padding: '10px', color: '#e2e8f0' }}>{t.title}</td>
+                              <td style={{ padding: '10px', color: '#cbd5e1' }}>{formatDDMMYYYY(t.followUpDate)}</td>
+                              <td style={{ padding: '10px', color: '#94a3b8' }}>{t.frequency || '-'}</td>
+                              <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
+                              <td style={{ padding: '10px', maxWidth: '300px' }}>
+                                {(() => {
+                                  const latest = entries.length > 0 ? entries[entries.length - 1] : null;
+                                  return (
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                      <div style={{ minWidth: 0, flex: 1, display: 'grid', gap: '3px' }}>
+                                        {t.nextDate && t.status !== 'closed' && (
+                                          <span style={{ display: 'inline-block', width: 'fit-content', fontSize: '10px', fontWeight: 700, color: '#fcd34d', background: 'rgba(120,53,15,0.45)', border: '1px solid rgba(180,83,9,0.5)', padding: '1px 6px', borderRadius: '4px' }}>
+                                            Next: {formatDDMMYYYY(t.nextDate)}
+                                          </span>
+                                        )}
+                                        {latest ? (
+                                          <div
+                                            title="Click More Info to read full summary"
+                                            style={{
+                                              fontSize: '11px',
+                                              color: '#cbd5e1',
+                                              lineHeight: 1.35,
+                                              display: '-webkit-box',
+                                              WebkitLineClamp: 2,
+                                              WebkitBoxOrient: 'vertical',
+                                              overflow: 'hidden',
+                                            }}
+                                          >
+                                            <span style={{ color: '#38bdf8', fontWeight: 700, marginRight: '4px' }}>{formatDDMMYYYY(latest.date)}:</span>
+                                            {stripMarkdown(latest.discussion || 'Status updated')}
+                                          </div>
+                                        ) : !t.nextDate ? (
+                                          <span style={{ color: '#64748b', fontSize: '11px' }}>-</span>
+                                        ) : null}
+                                      </div>
+                                      {entries.length > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setHistoryTarget({ meeting: m, task: t })}
+                                          title="Open full readable summary & history"
+                                          style={{ flexShrink: 0, background: 'rgba(14,165,233,0.15)', border: '1px solid rgba(56,189,248,0.4)', color: '#7dd3fc', borderRadius: '6px', padding: '4px 8px', fontSize: '10px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
+                                        >
+                                          <History size={11} /> More Info ({entries.length})
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                              </td>
+                              <td style={{ padding: '10px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  {t.status !== 'closed' ? (
+                                    <button onClick={() => openTaskUpdate(m, t)} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
+                                  ) : (
+                                    <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
+                                  )}
+                                  <button onClick={() => handleDeleteTaskItem(m.id, t.id)} style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: '2px' }}><Trash2 size={13} /></button>
+                                </div>
+                              </td>
+                            </tr>
                           );
-                        })()}
-                      </td>
-                      <td style={{ padding: '10px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          {t.status !== 'closed' ? (
-                            <button onClick={() => openTaskUpdate(m, t)} style={{ background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid #d97706', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>Update</button>
-                          ) : (
-                            <span style={{ color: '#6ee7b7', fontSize: '11px', fontWeight: 700 }}>Closed</span>
-                          )}
-                          <button onClick={() => handleDeleteTaskItem(m.id, t.id)} style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: '2px' }}><Trash2 size={13} /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }))}
-              </tbody>
-            </table>
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div style={{ display: 'grid', gap: '12px' }}>

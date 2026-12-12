@@ -909,97 +909,125 @@ export default function Workspace() {
           </div>
         </div>
       ) : activeView === 'sheet' ? (
-        <div className="bg-[#1e293b] border border-slate-800 rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/90 text-[10px] uppercase text-slate-400 border-b border-slate-800">
-                <tr>
-                  <th className="p-3">#</th>
-                  <th className="p-3">Assignment / Employee</th>
-                  <th className="p-3">Task Description</th>
-                  <th className="p-3">Follow Up Dt</th>
-                  <th className="p-3">Freq</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Next Dt &amp; Discussion History</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {filteredMeetings.flatMap((m) =>
-                  (m.taskItems || []).map((t: any, idx: number) => {
-                    const badge = getTaskBadge(t.status);
-                    return (
-                      <tr key={t.id} className="hover:bg-slate-900/40">
-                        <td className="p-3 font-mono text-slate-400">{idx + 1}</td>
-                        <td className="p-3">
-                          <div className="font-bold text-white">{m.title}</div>
-                          <div className="text-[11px] text-slate-400">
-                            {m.assignedTo}
-                            {(m.meetingWith || m.meetingWithEmail) && (
-                              <div className="mt-0.5 max-w-[230px] max-h-10 overflow-y-auto text-[10px] text-emerald-300 leading-tight pr-1">
-                                ({m.meetingWith || m.meetingWithEmail})
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-3 text-slate-200 max-w-[230px]"><div className="line-clamp-2" title={t.title}>{t.title}</div></td>
-                        <td className="p-3 text-slate-300">{formatDDMMYYYY(t.followUpDate)}</td>
-                        <td className="p-3 text-slate-400">{t.frequency || '-'}</td>
-                        <td className="p-3">
-                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
-                        </td>
-                        <td className="p-3 max-w-[290px]">
-                          {(() => {
-                            const entries = getTaskHistoryEntries(m, t);
-                            const latest = entries.length > 0 ? entries[entries.length - 1] : null;
-                            return (
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  {t.nextDate && t.status !== 'closed' && (
-                                    <span className="inline-block text-[10px] font-bold text-amber-300 bg-amber-950/50 border border-amber-800/50 px-1.5 py-0.5 rounded">
-                                      Next: {formatDDMMYYYY(t.nextDate)}
-                                    </span>
-                                  )}
-                                  {latest ? (
-                                    <div className="text-[11px] text-slate-300 leading-snug line-clamp-2" title="Click More Info to read full summary">
-                                      <span className="text-sky-400 font-semibold mr-1">{formatDDMMYYYY(latest.date)}:</span>
-                                      {stripMarkdown(latest.discussion || 'Status updated')}
-                                    </div>
-                                  ) : !t.nextDate ? (
-                                    <span className="text-slate-500 text-[11px]">-</span>
-                                  ) : null}
-                                </div>
-                                {entries.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setHistoryTarget({ meeting: m, task: t })}
-                                    title="Open full readable summary & history"
-                                    className="shrink-0 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[10px] font-bold px-2.5 py-1.5 rounded-md flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                                  >
-                                    <History size={11} /> More Info ({entries.length})
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </td>
-                        <td className="p-3">
-                          <div className="flex items-center gap-1.5">
-                            {t.status !== 'closed' ? (
-                              <button onClick={() => openTaskUpdateModal(m, t)} className="bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer">Update</button>
-                            ) : (
-                              <span className="text-[11px] text-emerald-400 font-semibold">Closed</span>
-                            )}
-                            <button onClick={() => handleDeleteTaskItem(m.id, t.id)} className="text-red-400 hover:text-red-300 p-1 cursor-pointer"><Trash2 size={13} /></button>
-                          </div>
-                        </td>
+        <div className="space-y-4">
+          {filteredMeetings.length === 0 ? (
+            <div className="bg-[#1e293b] border border-slate-800 rounded-xl p-10 text-center text-slate-400 text-sm">
+              No tasks or assignments match the current filter.
+            </div>
+          ) : filteredMeetings.map((m, mIdx) => {
+            const tasks = m.taskItems || [];
+            const allClosed = tasks.length > 0 && tasks.every((t: any) => t.status === 'closed');
+            const palette = [
+              { box: 'border-sky-500/80 border-l-sky-400', header: 'bg-sky-500/10', badge: 'bg-sky-500/15 text-sky-300 border-sky-500/40' },
+              { box: 'border-amber-500/80 border-l-amber-400', header: 'bg-amber-500/10', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+              { box: 'border-violet-500/80 border-l-violet-400', header: 'bg-violet-500/10', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/40' },
+              { box: 'border-cyan-500/80 border-l-cyan-400', header: 'bg-cyan-500/10', badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40' },
+              { box: 'border-rose-500/80 border-l-rose-400', header: 'bg-rose-500/10', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
+            ];
+            const theme = allClosed
+              ? { box: 'border-emerald-500/85 border-l-emerald-400', header: 'bg-emerald-500/10', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' }
+              : palette[mIdx % palette.length];
+
+            return (
+              <div key={m.id} className={`bg-[#1e293b] border-2 border-l-[6px] ${theme.box} rounded-xl overflow-hidden shadow-sm`}>
+                <div className={`${theme.header} border-b border-slate-700/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2`}>
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <span className="font-bold text-white text-sm">{m.title}</span>
+                    <span className="text-[11px] text-slate-200 bg-slate-900/90 border border-slate-700 rounded px-2 py-0.5">
+                      Dt: {formatDDMMYYYY(m.meetingDate)}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      By: <strong className="text-slate-200">{m.assignedTo}</strong>
+                    </span>
+                    {(m.meetingWith || m.meetingWithEmail) && (
+                      <span className="text-[11px] text-emerald-300 truncate max-w-[420px]" title={m.meetingWith || m.meetingWithEmail}>
+                        ({m.meetingWith || m.meetingWithEmail})
+                      </span>
+                    )}
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${theme.badge}`}>
+                    {tasks.length} {tasks.length === 1 ? 'Task' : 'Tasks'} • {allClosed ? 'All Completed' : 'Active'}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-900/90 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th className="p-2.5 w-10">#</th>
+                        <th className="p-2.5">Task Description</th>
+                        <th className="p-2.5 w-28">Follow Up Dt</th>
+                        <th className="p-2.5 w-20">Freq</th>
+                        <th className="p-2.5 w-28">Status</th>
+                        <th className="p-2.5 w-[310px]">Next Dt &amp; Discussion History</th>
+                        <th className="p-2.5 w-28">Actions</th>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {tasks.map((t: any, idx: number) => {
+                        const badge = getTaskBadge(t.status);
+                        return (
+                          <tr key={t.id} className="hover:bg-slate-900/40">
+                            <td className="p-3 font-mono text-slate-400">{idx + 1}</td>
+                            <td className="p-3 text-slate-200"><div className="line-clamp-2" title={t.title}>{t.title}</div></td>
+                            <td className="p-3 text-slate-300">{formatDDMMYYYY(t.followUpDate)}</td>
+                            <td className="p-3 text-slate-400">{t.frequency || '-'}</td>
+                            <td className="p-3">
+                              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
+                            </td>
+                            <td className="p-3 max-w-[310px]">
+                              {(() => {
+                                const entries = getTaskHistoryEntries(m, t);
+                                const latest = entries.length > 0 ? entries[entries.length - 1] : null;
+                                return (
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                      {t.nextDate && t.status !== 'closed' && (
+                                        <span className="inline-block text-[10px] font-bold text-amber-300 bg-amber-950/50 border border-amber-800/50 px-1.5 py-0.5 rounded">
+                                          Next: {formatDDMMYYYY(t.nextDate)}
+                                        </span>
+                                      )}
+                                      {latest ? (
+                                        <div className="text-[11px] text-slate-300 leading-snug line-clamp-2" title="Click More Info to read full summary">
+                                          <span className="text-sky-400 font-semibold mr-1">{formatDDMMYYYY(latest.date)}:</span>
+                                          {stripMarkdown(latest.discussion || 'Status updated')}
+                                        </div>
+                                      ) : !t.nextDate ? (
+                                        <span className="text-slate-500 text-[11px]">-</span>
+                                      ) : null}
+                                    </div>
+                                    {entries.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setHistoryTarget({ meeting: m, task: t })}
+                                        title="Open full readable summary & history"
+                                        className="shrink-0 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[10px] font-bold px-2.5 py-1.5 rounded-md flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                      >
+                                        <History size={11} /> More Info ({entries.length})
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+                            </td>
+                            <td className="p-3">
+                              <div className="flex items-center gap-1.5">
+                                {t.status !== 'closed' ? (
+                                  <button onClick={() => openTaskUpdateModal(m, t)} className="bg-amber-500/20 text-amber-300 border border-amber-600/50 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer">Update</button>
+                                ) : (
+                                  <span className="text-[11px] text-emerald-400 font-semibold">Closed</span>
+                                )}
+                                <button onClick={() => handleDeleteTaskItem(m.id, t.id)} className="text-red-400 hover:text-red-300 p-1 cursor-pointer"><Trash2 size={13} /></button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="space-y-4">
