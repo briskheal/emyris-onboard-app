@@ -116,6 +116,7 @@ const OnboardApplicant = sequelize.define('onboard_applicant', {
     designation: DataTypes.STRING,
     division: DataTypes.STRING,
     reportingTo: DataTypes.STRING,
+    reportingManagerHq: DataTypes.STRING,
     hq: DataTypes.STRING,
     salary: DataTypes.STRING,
     dob: DataTypes.STRING,

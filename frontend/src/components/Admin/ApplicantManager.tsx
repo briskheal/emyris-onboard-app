@@ -249,7 +249,7 @@ const ApplicantManager: React.FC = () => {
       {verificationApp && (
         <ApplicantVerificationModal 
           applicant={verificationApp} 
-          managersList={applicants.filter((a: any) => a.status === 'joined' || a.status === 'approved' || a.isExistingStaff)}
+          managersList={applicants.filter((a: any) => a.canLogin !== false && a.status !== 'rejected' && (a.status === 'joined' || a.status === 'approved' || a.isExistingStaff))}
           onClose={() => setVerificationApp(null)} 
           onSuccess={() => { setVerificationApp(null); fetchApplicants(); }} 
           onRefresh={() => fetchApplicants()}

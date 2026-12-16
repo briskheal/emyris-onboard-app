@@ -1982,11 +1982,15 @@ function calculateMonthlyGross(sal) {
 // --- UPDATE APPLICANT WORKFLOW DATA ---
 router.post('/update-workflow-data', async (req, res) => {
     try {
-        const { email, newEmail, state, pin, division, reportingTo, hq, empCode, refNo, salaryBreakup, verificationChecks, dob, actualJoiningDate, address, tasks, incrementData, fullName, phone, detailDesignation, detailHq, fatherName, gender, bloodGroup, maritalStatus,
+        const { email, newEmail, state, pin, division, reportingTo, reportingManagerHq, hq, empCode, refNo, salaryBreakup, verificationChecks, dob, actualJoiningDate, address, tasks, incrementData, fullName, phone, detailDesignation, detailHq, fatherName, gender, bloodGroup, maritalStatus,
                 epfNumber, uanNumber, esiNumber, anniversaryDate, bankName, accNo, ifsc, salary } = req.body;
         const update = {};
         if (division !== undefined) update.division = division;
         if (reportingTo !== undefined) update.reportingTo = reportingTo;
+        if (reportingManagerHq !== undefined) {
+            update.reportingManagerHq = reportingManagerHq;
+            update['formData.reportingManagerHq'] = reportingManagerHq;
+        }
         if (hq !== undefined) update.hq = hq;
         if (detailHq !== undefined) update.hq = detailHq;
         if (empCode !== undefined) update.empCode = empCode;
@@ -2049,7 +2053,7 @@ router.post('/update-workflow-data', async (req, res) => {
             // SAFETY: If basic is 0 or empty, skip salary validation entirely.
             // This happens for existing staff who have no salary set yet.
             if (basicVal > 0) {
-                const components = ['basic', 'hra', 'lta', 'conveyance', 'medical', 'special', 'edu', 'fixed'];
+                const components = ['basic', 'hra', 'lta', 'conveyance', 'medical', 'special', 'edu', 'fixed', 'pf'];
                 for (const key of components) {
                     if (s[key] !== undefined && (isNaN(Number(s[key])) || Number(s[key]) < 0)) {
                         return res.status(400).json({ error: `Invalid value for salary component: ${key}. Must be a non-negative number.` });
@@ -2109,52 +2113,162 @@ router.post('/verify-and-activate', async (req, res) => {
     }
 });
 
-// --- HELPER: RESOLVE REPORTING MANAGER EMAIL ---
-async function resolveReportingManager(applicant) {
-    if (!applicant) return null;
+// --- HELPER: RESOLVE REPORTING MANAGER DETAILS & EMAIL ---
+async function resolveReportingManagerDetails(applicant) {
+    if (!applicant) return { email: null, name: null, hq: null, status: 'none', candidates: [] };
     try {
         const { XlUser } = require('../db');
-        if (!XlUser) return null;
         const { Op } = require('sequelize');
+        const selfEmail = (applicant.email || '').trim().toLowerCase();
+        const norm = (v) => (v || '').toString().trim().toLowerCase();
+        const isXlActive = (u) => !u.status || norm(u.status) === 'active';
+        const xlFullName = (u) => [u.firstName, u.middleName, u.lastName].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 
-        // Check by employee email or empCode in XlUser
-        const xlUser = await XlUser.findOne({
-            where: {
-                [Op.or]: [
-                    { email: applicant.email },
-                    ...(applicant.empCode ? [{ employeeId: applicant.empCode }] : [])
-                ]
+        const pickUniqueMatch = (matches, label) => {
+            const valid = matches.filter(m => m.email && norm(m.email) !== selfEmail);
+            if (valid.length === 1) {
+                return { email: norm(valid[0].email), name: valid[0].name, hq: valid[0].hq || '', status: 'resolved', candidates: valid };
             }
-        });
+            if (valid.length > 1) {
+                // Narrow by applicant division if available
+                const divNorm = norm(applicant.division);
+                if (divNorm) {
+                    const divMatches = valid.filter(m => norm(m.division) === divNorm);
+                    if (divMatches.length === 1) {
+                        return { email: norm(divMatches[0].email), name: divMatches[0].name, hq: divMatches[0].hq || '', status: 'resolved', candidates: divMatches };
+                    }
+                }
+                console.warn(`⚠️ [REPORTING MANAGER AMBIGUOUS] Multiple active managers (${valid.length}) match "${label}" for ${applicant.email}. Specify Reporting Manager HQ.`);
+                return { email: null, name: null, hq: null, status: 'ambiguous', candidates: valid };
+            }
+            return null;
+        };
 
-        if (xlUser && xlUser.reportingManager) {
-            const match = xlUser.reportingManager.match(/^([^(]+)(?:\(([^)]+)\))?/);
-            const mDesig = match ? match[1].trim() : xlUser.reportingManager.trim();
-            const mHq = match && match[2] ? match[2].trim() : null;
+        // Helper to gather active candidates from both XlUser and Applicant
+        const findManagersByQuery = async ({ nameQuery, desigQuery, hqQuery }) => {
+            const results = [];
+            const seenEmails = new Set();
+            const hqNorm = norm(hqQuery);
 
-            let mgr = null;
-            if (mHq) {
-                mgr = await XlUser.findOne({ where: { designation: mDesig, hq: mHq } });
+            if (XlUser) {
+                const xlWhere = {};
+                if (desigQuery) xlWhere.designation = { [Op.iLike || Op.like]: desigQuery.trim() };
+                const xlUsers = await XlUser.findAll({ where: xlWhere });
+                for (const u of xlUsers) {
+                    if (!isXlActive(u) || !u.email) continue;
+                    const emailLower = norm(u.email);
+                    if (emailLower === selfEmail) continue;
+                    const full = xlFullName(u);
+                    if (nameQuery && norm(full) !== norm(nameQuery)) continue;
+                    if (desigQuery && norm(u.designation) !== norm(desigQuery)) continue;
+                    if (hqNorm && norm(u.hq) !== hqNorm) continue;
+                    if (!seenEmails.has(emailLower)) {
+                        seenEmails.add(emailLower);
+                        results.push({ email: emailLower, name: full || u.email, designation: u.designation, hq: u.hq, division: u.division, source: 'xl' });
+                    }
+                }
             }
-            if (!mgr) {
-                mgr = await XlUser.findOne({ where: { designation: mDesig } });
+
+            const appAll = await Applicant.find({ canLogin: { $ne: false }, status: { $ne: 'rejected' } });
+            for (const a of appAll) {
+                if (!a.email) continue;
+                const emailLower = norm(a.email);
+                if (emailLower === selfEmail) continue;
+                const isStaff = a.status === 'joined' || a.status === 'approved' || a.isExistingStaff;
+                if (!isStaff) continue;
+                if (nameQuery && norm(a.fullName) !== norm(nameQuery)) continue;
+                if (desigQuery && norm(a.designation) !== norm(desigQuery)) continue;
+                if (hqNorm && norm(a.hq || a.formData?.hq) !== hqNorm) continue;
+                if (!seenEmails.has(emailLower)) {
+                    seenEmails.add(emailLower);
+                    results.push({ email: emailLower, name: a.fullName || a.email, designation: a.designation, hq: a.hq || a.formData?.hq, division: a.division, source: 'applicant' });
+                }
             }
-            if (mgr && mgr.email && mgr.email.toLowerCase() !== applicant.email.toLowerCase()) {
-                return mgr.email.toLowerCase();
+            return results;
+        };
+
+        // 1. Check XlUser.reportingManager if employee exists in XlUser
+        if (XlUser) {
+            const xlUser = await XlUser.findOne({
+                where: {
+                    [Op.or]: [
+                        ...(applicant.email ? [{ email: applicant.email }] : []),
+                        ...(applicant.empCode ? [{ employeeId: applicant.empCode }] : [])
+                    ]
+                }
+            });
+
+            if (xlUser && xlUser.reportingManager) {
+                const match = xlUser.reportingManager.match(/^([^(]+)(?:\(([^)]+)\))?/);
+                const mDesig = match ? match[1].trim() : xlUser.reportingManager.trim();
+                const mHq = match && match[2] ? match[2].trim() : (applicant.reportingManagerHq || applicant.formData?.reportingManagerHq || null);
+
+                if (mHq) {
+                    const hqMatches = await findManagersByQuery({ desigQuery: mDesig, hqQuery: mHq });
+                    const picked = pickUniqueMatch(hqMatches, `${mDesig} (${mHq})`);
+                    if (picked) return picked;
+                }
+                const desigMatches = await findManagersByQuery({ desigQuery: mDesig });
+                const picked = pickUniqueMatch(desigMatches, mDesig);
+                if (picked) return picked;
             }
         }
 
+        // 2. Check applicant.reportingTo + applicant.reportingManagerHq
         if (applicant.reportingTo) {
-            const mgr = await XlUser.findOne({ where: { designation: applicant.reportingTo.trim() } });
-            if (mgr && mgr.email && mgr.email.toLowerCase() !== applicant.email.toLowerCase()) {
-                return mgr.email.toLowerCase();
+            const repTo = applicant.reportingTo.trim();
+            const repHq = (applicant.reportingManagerHq || applicant.formData?.reportingManagerHq || '').trim();
+
+            // 2a. Match by exact person name first (if HR selected a specific staff member)
+            const nameMatches = await findManagersByQuery({ nameQuery: repTo, hqQuery: repHq || undefined });
+            const pickedName = pickUniqueMatch(nameMatches, repTo);
+            if (pickedName) return pickedName;
+            if (repHq) {
+                const nameMatchesNoHq = await findManagersByQuery({ nameQuery: repTo });
+                const pickedNameNoHq = pickUniqueMatch(nameMatchesNoHq, repTo);
+                if (pickedNameNoHq) return pickedNameNoHq;
             }
+
+            // 2b. Match by designation + Reporting Manager HQ
+            if (repHq) {
+                const hqDesigMatches = await findManagersByQuery({ desigQuery: repTo, hqQuery: repHq });
+                const pickedHqDesig = pickUniqueMatch(hqDesigMatches, `${repTo} (${repHq})`);
+                if (pickedHqDesig) return pickedHqDesig;
+                return { email: null, name: null, hq: repHq, status: 'not_found', candidates: [] };
+            }
+
+            // 2c. Designation without HQ: ONLY resolve if unambiguous (1 active manager)
+            const desigMatches = await findManagersByQuery({ desigQuery: repTo });
+            const pickedDesig = pickUniqueMatch(desigMatches, repTo);
+            if (pickedDesig) return pickedDesig;
         }
     } catch (e) {
         console.error('Error resolving reporting manager:', e.message);
     }
-    return null;
+    return { email: null, name: null, hq: null, status: 'not_found', candidates: [] };
 }
+
+async function resolveReportingManager(applicant) {
+    const details = await resolveReportingManagerDetails(applicant);
+    return details.email;
+}
+
+// --- PREVIEW REPORTING MANAGER RESOLUTION ---
+router.get('/resolve-reporting-manager', async (req, res) => {
+    try {
+        const { reportingTo, reportingManagerHq, division, email, empCode } = req.query;
+        const details = await resolveReportingManagerDetails({
+            reportingTo: reportingTo || '',
+            reportingManagerHq: reportingManagerHq || '',
+            division: division || '',
+            email: email || '',
+            empCode: empCode || ''
+        });
+        res.json({ success: true, ...details });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
 
 // --- SEND LETTER VIA EMAIL ---
 router.post('/send-letter', async (req, res) => {
@@ -3423,7 +3537,7 @@ router.post('/update-workflow-data', async (req, res) => {
             // SAFETY: If basic is 0 or empty, skip salary validation entirely.
             // This happens for existing staff who have no salary set yet.
             if (basicVal > 0) {
-                const components = ['basic', 'hra', 'lta', 'conveyance', 'medical', 'special', 'edu', 'fixed'];
+                const components = ['basic', 'hra', 'lta', 'conveyance', 'medical', 'special', 'edu', 'fixed', 'pf'];
                 for (const key of components) {
                     if (s[key] !== undefined && (isNaN(Number(s[key])) || Number(s[key]) < 0)) {
                         return res.status(400).json({ error: `Invalid value for salary component: ${key}. Must be a non-negative number.` });
@@ -9530,12 +9644,8 @@ router.post('/update-confirmation-record', async (req, res) => {
             // Send Confirmation Extension Notification Email with PDF Attachment & CC
             try {
                 const ccList = [];
-                if (app.reportingTo) {
-                    const manager = await Applicant.findOne({
-                        $or: [{ designation: app.reportingTo }, { fullName: app.reportingTo }]
-                    });
-                    if (manager && manager.email) ccList.push(manager.email);
-                }
+                const resolvedMgrEmail = await resolveReportingManager(app);
+                if (resolvedMgrEmail) ccList.push(resolvedMgrEmail);
                 const zsm = await Applicant.findOne({ designation: /Zonal Sales Manager|ZSM|VP|Vice President/i });
                 if (zsm && zsm.email && !ccList.includes(zsm.email)) ccList.push(zsm.email);
 

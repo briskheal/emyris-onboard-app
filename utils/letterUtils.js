@@ -141,6 +141,7 @@ function fillLetterPlaceholders(text, app, companyData = {}) {
         "{{SAL_EDU}}": (Number(sal.edu) || 0).toLocaleString('en-IN'),
         "{{SAL_FIXED}}": (Number(sal.fixed) || 0).toLocaleString('en-IN'),
         "{{SAL_ROUNDOFF}}": (Number(sal.roundoff) || 0).toLocaleString('en-IN'),
+        "{{PF}}": (sal.pf !== undefined ? (Number(sal.pf) || 0) : (sal.applyPf === false ? 0 : Number(((Number(sal.basic) || 0) * 0.12).toFixed(2)))).toLocaleString('en-IN'),
         "{{SAL_GROSS_MONTHLY}}": totalMonthly.toLocaleString('en-IN'),
         "{{SAL_GROSS_ANNUAL}}": totalAnnual.toLocaleString('en-IN'),
         "{{SALARY_BREAKUP}}": (() => {

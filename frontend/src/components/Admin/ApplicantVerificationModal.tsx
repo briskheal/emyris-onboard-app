@@ -51,6 +51,8 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
   const [designation, setDesignation] = useState(initialApplicant.designation || '');
   const [division, setDivision] = useState(initialApplicant.division || '');
   const [reportingTo, setReportingTo] = useState(initialApplicant.reportingTo || '');
+  const [reportingManagerHq, setReportingManagerHq] = useState(initialApplicant.reportingManagerHq || initialApplicant.formData?.reportingManagerHq || '');
+  const [mgrResolution, setMgrResolution] = useState<{ status: string; email?: string | null; name?: string | null; hq?: string | null; candidates?: any[] }>({ status: 'none' });
   const [hq, setHq] = useState(initialApplicant.hq || '');
   const [salary, setSalary] = useState(initialApplicant.salary || '');
   const [actualJoiningDate, setActualJoiningDate] = useState(() => {
@@ -72,6 +74,12 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
   const [salRoundoff, setSalRoundoff] = useState<string>(initialApplicant.salaryBreakup?.roundoff?.toString() || '0');
   const [applyPt, setApplyPt] = useState<boolean>(initialApplicant.salaryBreakup?.applyPt ?? true);
   const [applyPf, setApplyPf] = useState<boolean>(initialApplicant.salaryBreakup?.applyPf ?? true);
+  const [salPf, setSalPf] = useState<string>(() => {
+    if (initialApplicant.salaryBreakup?.pf !== undefined) return String(initialApplicant.salaryBreakup.pf);
+    const shouldPf = initialApplicant.salaryBreakup?.applyPf ?? true;
+    const b = parseFloat(initialApplicant.salaryBreakup?.basic || '0') || 0;
+    return shouldPf ? (b * 0.12).toFixed(2) : '0.00';
+  });
 
   const [epfNumber, setEpfNumber] = useState<string>(initialApplicant.epfNumber || initialApplicant.formData?.epfNumber || '');
   const [uanNumber, setUanNumber] = useState<string>(initialApplicant.uanNumber || initialApplicant.formData?.uanNumber || '');
@@ -123,12 +131,20 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
       setSalFixed(fullApp.salaryBreakup?.fixed?.toString() || '0');
       setSalRoundoff(fullApp.salaryBreakup?.roundoff?.toString() || '0');
       setApplyPt(fullApp.salaryBreakup?.applyPt ?? true);
-      setApplyPf(fullApp.salaryBreakup?.applyPf ?? true);
+      const nextApplyPf = fullApp.salaryBreakup?.applyPf ?? true;
+      setApplyPf(nextApplyPf);
+      if (fullApp.salaryBreakup?.pf !== undefined) {
+        setSalPf(String(fullApp.salaryBreakup.pf));
+      } else {
+        const b = parseFloat(fullApp.salaryBreakup?.basic || '0') || 0;
+        setSalPf(nextApplyPf ? (b * 0.12).toFixed(2) : '0.00');
+      }
       
       setEmpCode(fullApp.empCode || '');
       setDesignation(fullApp.designation || '');
       setDivision(fullApp.division || '');
       setReportingTo(fullApp.reportingTo || '');
+      setReportingManagerHq(fullApp.reportingManagerHq || fullApp.formData?.reportingManagerHq || '');
       setHq(fullApp.hq || fullApp.formData?.hq || '');
       setSalary(fullApp.salary || '');
       
@@ -270,6 +286,7 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
     const special = parseFloat((monthly - used).toFixed(2));
     const exactMonthly = Math.round(monthly);
     const roundoff = parseFloat((exactMonthly - monthly).toFixed(2));
+    const pf = applyPf ? parseFloat((basic * 0.12).toFixed(2)) : 0.00;
 
     setSalBasic(basic.toFixed(2));
     setSalHra(hra.toFixed(2));
@@ -280,7 +297,30 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
     setSalSpecial(special.toFixed(2));
     setSalFixed(fixedAllw.toFixed(2));
     setSalRoundoff(roundoff.toFixed(2));
-  }, [salary]);
+    setSalPf(pf.toFixed(2));
+  }, [salary, applyPf]);
+
+  useEffect(() => {
+    if (!reportingTo) {
+      setMgrResolution({ status: 'none' });
+      return;
+    }
+    let cancelled = false;
+    api.get('/admin/resolve-reporting-manager', {
+      params: {
+        reportingTo,
+        reportingManagerHq,
+        division,
+        email: applicant?.email || '',
+        empCode: empCode || ''
+      }
+    }).then(res => {
+      if (!cancelled && res.data?.success) {
+        setMgrResolution(res.data);
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [reportingTo, reportingManagerHq, division, applicant?.email, empCode]);
 
   useEffect(() => {
     if (salary && !salBasic) {
@@ -331,12 +371,13 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
         edu: parseFloat(salEdu) || 0, 
         fixed: parseFloat(salFixed) || 0,
         roundoff: parseFloat(salRoundoff) || 0,
+        pf: parseFloat(salPf) || 0,
         applyPt,
         applyPf
       };
 
       const updateRes = await api.post('/admin/update-workflow-data', {
-        email: applicant.email, newEmail: editEmail !== applicant.email ? editEmail : undefined, fullName: editName, phone: editPhone, address: editAddress, state: editState, pin: editPin, pincode: editPin, division, reportingTo, hq, empCode, actualJoiningDate, salaryBreakup, detailDesignation: designation,
+        email: applicant.email, newEmail: editEmail !== applicant.email ? editEmail : undefined, fullName: editName, phone: editPhone, address: editAddress, state: editState, pin: editPin, pincode: editPin, division, reportingTo, reportingManagerHq, hq, empCode, actualJoiningDate, salaryBreakup, detailDesignation: designation,
         epfNumber, uanNumber, esiNumber, bankName, accNo, ifsc, salary, verificationChecks,
         dob, bloodGroup, maritalStatus, anniversaryDate
       });
@@ -359,6 +400,10 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
     if (!salary || parseFloat(salary) <= 0) return alert('Please enter Approved Annual CTC');
     if (!division) return alert('Please enter Division');
     if (!reportingTo) return alert('Please enter Reporting To');
+    const isRoleSelection = designationsList.some((d: any) => d.title === reportingTo) && !managersList.some((m: any) => m.fullName === reportingTo);
+    if (isRoleSelection && mgrResolution.status === 'ambiguous' && !reportingManagerHq) {
+      return alert(`Multiple active managers hold the role "${reportingTo}". Please select the Reporting Manager's HQ so the system knows who to CC.`);
+    }
 
     setLoading(true);
     try {
@@ -372,12 +417,13 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
         edu: parseFloat(salEdu) || 0, 
         fixed: parseFloat(salFixed) || 0,
         roundoff: parseFloat(salRoundoff) || 0,
+        pf: parseFloat(salPf) || 0,
         applyPt,
         applyPf
       };
 
       const updateRes = await api.post('/admin/update-workflow-data', {
-        email: applicant.email, newEmail: editEmail !== applicant.email ? editEmail : undefined, fullName: editName, phone: editPhone, address: editAddress, state: editState, pin: editPin, pincode: editPin, division, reportingTo, hq, empCode, actualJoiningDate, salaryBreakup, detailDesignation: designation,
+        email: applicant.email, newEmail: editEmail !== applicant.email ? editEmail : undefined, fullName: editName, phone: editPhone, address: editAddress, state: editState, pin: editPin, pincode: editPin, division, reportingTo, reportingManagerHq, hq, empCode, actualJoiningDate, salaryBreakup, detailDesignation: designation,
         epfNumber, uanNumber, esiNumber, bankName, accNo, ifsc, salary
       });
       if (!updateRes.data.success) throw new Error(updateRes.data.error || 'Failed to update assignment');
@@ -800,7 +846,12 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
                   Deduct PT
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem' }}>
-                  <input type="checkbox" checked={applyPf} onChange={e => setApplyPf(e.target.checked)} />
+                  <input type="checkbox" checked={applyPf} onChange={e => {
+                    const checked = e.target.checked;
+                    setApplyPf(checked);
+                    const b = parseFloat(salBasic) || 0;
+                    setSalPf(checked ? (b * 0.12).toFixed(2) : '0.00');
+                  }} />
                   Deduct PF
                 </label>
               </div>
@@ -956,11 +1007,18 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
 
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <label className="form-label" style={{ marginBottom: '4px' }}>Reporting To</label>
-                  <select className="form-input" value={reportingTo} onChange={e => setReportingTo(e.target.value)}>
+                  <select className="form-input" value={reportingTo} onChange={e => {
+                    const val = e.target.value;
+                    setReportingTo(val);
+                    const matchedStaff = managersList.find((m: any) => m.fullName === val);
+                    if (matchedStaff) {
+                      setReportingManagerHq(matchedStaff.hq || '');
+                    }
+                  }}>
                     <option value="">Select Manager</option>
                     <optgroup label="STAFF (Existing Employees)">
                       {managersList.map((m: any) => (
-                        <option key={m.email} value={m.fullName}>{m.fullName} ({m.designation || 'Staff'} - {m.division || 'General'})</option>
+                        <option key={m.email} value={m.fullName}>{m.fullName} ({m.designation || 'Staff'} - {m.hq || 'No HQ'} - {m.division || 'General'})</option>
                       ))}
                     </optgroup>
                     <optgroup label="ROLE (Designations Fallback)">
@@ -969,7 +1027,34 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
                       ))}
                     </optgroup>
                   </select>
+                  {reportingTo && (
+                    <div style={{ marginTop: '4px', fontSize: '0.75rem', lineHeight: 1.3 }}>
+                      {mgrResolution.status === 'resolved' && mgrResolution.email && (
+                        <span style={{ color: '#10b981' }}>CC: {mgrResolution.name || mgrResolution.email} ({mgrResolution.email}{mgrResolution.hq ? ` • ${mgrResolution.hq}` : ''})</span>
+                      )}
+                      {mgrResolution.status === 'ambiguous' && (
+                        <span style={{ color: '#f59e0b' }}>Multiple active managers found for "{reportingTo}". Select Reporting Manager HQ to avoid wrong CC.</span>
+                      )}
+                      {mgrResolution.status === 'not_found' && (
+                        <span style={{ color: '#94a3b8' }}>No active manager matched for CC{reportingManagerHq ? ` at ${reportingManagerHq}` : ''}.</span>
+                      )}
+                    </div>
+                  )}
                 </div>
+
+                {(designationsList.some((d: any) => d.title === reportingTo) && !managersList.some((m: any) => m.fullName === reportingTo)) || mgrResolution.status === 'ambiguous' ? (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <label className="form-label" style={{ marginBottom: '4px', color: mgrResolution.status === 'ambiguous' && !reportingManagerHq ? '#f59e0b' : undefined }}>
+                    Reporting Manager HQ {mgrResolution.status === 'ambiguous' ? '(Required for CC)' : ''}
+                  </label>
+                  <select className="form-input" value={reportingManagerHq} onChange={e => setReportingManagerHq(e.target.value)}>
+                    <option value="">Select Reporting Manager HQ</option>
+                    {hqsList.map((h: any) => (
+                      <option key={`mgr-hq-${h.name}`} value={h.name}>{h.name}</option>
+                    ))}
+                  </select>
+                </div>
+                ) : null}
 
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <label className="form-label" style={{ marginBottom: '4px' }}>Joining HQ</label>
@@ -1040,7 +1125,14 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
             <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
               <h3 style={{ fontSize: '1.1rem', marginBottom: '1rem', color: 'var(--primary)' }}>Salary Breakup (Monthly)</h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '10px' }}>
-                <div><label className="form-label">Basic Salary</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salBasic} onChange={e => setSalBasic(e.target.value)} /></div>
+                <div><label className="form-label">Basic Salary</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salBasic} onChange={e => {
+                  const val = e.target.value;
+                  setSalBasic(val);
+                  if (applyPf) {
+                    const b = parseFloat(val) || 0;
+                    setSalPf((b * 0.12).toFixed(2));
+                  }
+                }} /></div>
                 <div><label className="form-label">HRA</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salHra} onChange={e => setSalHra(e.target.value)} /></div>
                 <div><label className="form-label">LTA</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salLta} onChange={e => setSalLta(e.target.value)} /></div>
                 <div><label className="form-label">Conveyance</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salConv} onChange={e => setSalConv(e.target.value)} /></div>
@@ -1049,10 +1141,14 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
                 <div><label className="form-label">Education</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salEdu} onChange={e => setSalEdu(e.target.value)} /></div>
                 <div><label className="form-label">Fixed</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salFixed} onChange={e => setSalFixed(e.target.value)} /></div>
                 <div><label className="form-label">Roundoff</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salRoundoff} onChange={e => setSalRoundoff(e.target.value)} /></div>
+                <div><label className="form-label">PF (12% Basic)</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salPf} onChange={e => setSalPf(e.target.value)} /></div>
               </div>
-              <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>Total Monthly Calculated:</span>
-                <span style={{ fontSize: '1.1rem', fontWeight: 700, color: '#10b981' }}>₹{totalMonthly}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>PF (12% Basic): <strong style={{ color: '#f59e0b' }}>₹{(parseFloat(salPf) || 0).toFixed(2)}</strong></span>
+                  <span style={{ fontSize: '1.1rem', fontWeight: 700, color: '#10b981' }}>₹{totalMonthly}</span>
+                </div>
               </div>
             </div>
             </>
