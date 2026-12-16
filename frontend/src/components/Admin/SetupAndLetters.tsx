@@ -601,8 +601,8 @@ export default function SetupAndLetters() {
                   <div style={{ position: 'relative' }} ref={dropdownRef}>
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                       <input 
-                        type="text"
-                        autoComplete="new-password" name="candidate_search_filter" data-lpignore="true" spellCheck={false}
+                        type="search"
+                        autoComplete="off" aria-autocomplete="list" data-lpignore="true" data-form-type="other" spellCheck={false}
                         className="form-input" 
                         style={{ width: '300px', padding: '9px 32px 9px 12px', fontSize: '0.85rem', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: '6px', color: 'white', outline: 'none' }} 
                         value={applicantSearch} 
