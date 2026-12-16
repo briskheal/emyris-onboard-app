@@ -85,6 +85,7 @@ async function syncDatabase() {
     try {
         // Run standard sync first so any new tables (like onboard_exam_results) are guaranteed to be created
         await sequelize.sync();
+        try { await sequelize.query('ALTER TABLE onboard_applicants ADD COLUMN IF NOT EXISTS "reportingManagerHq" VARCHAR(255);'); } catch(e) { try { await sequelize.query('ALTER TABLE onboard_applicants ADD COLUMN "reportingManagerHq" VARCHAR(255);'); } catch(e2) {} }
         try { await XlCostCenter.sync({ alter: true });
         try { await XlProfitCenter.sync({ alter: true }); } catch(e) {} } catch(e) {}
                 try { await sequelize.query('ALTER TABLE xl_doctors DROP COLUMN IF EXISTS "doctorCode";'); console.log('Dropped legacy doctorCode column.'); } catch(e) {}
