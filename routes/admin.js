@@ -970,7 +970,12 @@ router.get('/applicant/:email', async (req, res) => {
     try {
         const applicant = await Applicant.findOne({ email: req.params.email }).lean();
         if (!applicant) return res.status(404).json({ success: false, message: 'Not found' });
-        res.status(200).json({ success: true, applicant });
+        const { FULL_MONTHS, getEpfPolicy, getEpfCapForMonth } = require('../utils/epfPolicy');
+        const company = await Company.findOne().lean();
+        const epfPolicy = getEpfPolicy(company);
+        const nowD = new Date();
+        const activePfCap = getEpfCapForMonth(FULL_MONTHS[nowD.getMonth()], String(nowD.getFullYear()), company);
+        res.status(200).json({ success: true, applicant, epfPolicy, activePfCap });
     } catch (error) {
         console.error('Fetch Full Applicant Error:', error);
         res.status(500).json({ success: false, message: 'Server error' });

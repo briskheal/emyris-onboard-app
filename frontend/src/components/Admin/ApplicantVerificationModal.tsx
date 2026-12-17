@@ -74,11 +74,13 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
   const [salRoundoff, setSalRoundoff] = useState<string>(initialApplicant.salaryBreakup?.roundoff?.toString() || '0');
   const [applyPt, setApplyPt] = useState<boolean>(initialApplicant.salaryBreakup?.applyPt ?? true);
   const [applyPf, setApplyPf] = useState<boolean>(initialApplicant.salaryBreakup?.applyPf ?? true);
+  const [pfCap, setPfCap] = useState<number>(3000);
+  const calcCappedPf = (basicVal: number, cap = pfCap) => Math.min(basicVal * 0.12, cap);
   const [salPf, setSalPf] = useState<string>(() => {
-    if (initialApplicant.salaryBreakup?.pf !== undefined) return String(initialApplicant.salaryBreakup.pf);
+    if (initialApplicant.salaryBreakup?.pf !== undefined) return String(Math.min(parseFloat(initialApplicant.salaryBreakup.pf) || 0, 3000));
     const shouldPf = initialApplicant.salaryBreakup?.applyPf ?? true;
     const b = parseFloat(initialApplicant.salaryBreakup?.basic || '0') || 0;
-    return shouldPf ? (b * 0.12).toFixed(2) : '0.00';
+    return shouldPf ? Math.min(b * 0.12, 3000).toFixed(2) : '0.00';
   });
 
   const [epfNumber, setEpfNumber] = useState<string>(initialApplicant.epfNumber || initialApplicant.formData?.epfNumber || '');
@@ -131,13 +133,16 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
       setSalFixed(fullApp.salaryBreakup?.fixed?.toString() || '0');
       setSalRoundoff(fullApp.salaryBreakup?.roundoff?.toString() || '0');
       setApplyPt(fullApp.salaryBreakup?.applyPt ?? true);
+      const nextCap = res.data?.activePfCap !== undefined ? Number(res.data.activePfCap) : 3000;
+      setPfCap(nextCap);
       const nextApplyPf = fullApp.salaryBreakup?.applyPf ?? true;
       setApplyPf(nextApplyPf);
       if (fullApp.salaryBreakup?.pf !== undefined) {
-        setSalPf(String(fullApp.salaryBreakup.pf));
+        const savedPf = parseFloat(fullApp.salaryBreakup.pf) || 0;
+        setSalPf((nextApplyPf ? Math.min(savedPf, nextCap) : 0).toFixed(2));
       } else {
         const b = parseFloat(fullApp.salaryBreakup?.basic || '0') || 0;
-        setSalPf(nextApplyPf ? (b * 0.12).toFixed(2) : '0.00');
+        setSalPf(nextApplyPf ? Math.min(b * 0.12, nextCap).toFixed(2) : '0.00');
       }
       
       setEmpCode(fullApp.empCode || '');
@@ -286,7 +291,7 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
     const special = parseFloat((monthly - used).toFixed(2));
     const exactMonthly = Math.round(monthly);
     const roundoff = parseFloat((exactMonthly - monthly).toFixed(2));
-    const pf = applyPf ? parseFloat((basic * 0.12).toFixed(2)) : 0.00;
+    const pf = applyPf ? parseFloat(calcCappedPf(basic).toFixed(2)) : 0.00;
 
     setSalBasic(basic.toFixed(2));
     setSalHra(hra.toFixed(2));
@@ -850,7 +855,7 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
                     const checked = e.target.checked;
                     setApplyPf(checked);
                     const b = parseFloat(salBasic) || 0;
-                    setSalPf(checked ? (b * 0.12).toFixed(2) : '0.00');
+                    setSalPf(checked ? calcCappedPf(b).toFixed(2) : '0.00');
                   }} />
                   Deduct PF
                 </label>
@@ -1130,7 +1135,7 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
                   setSalBasic(val);
                   if (applyPf) {
                     const b = parseFloat(val) || 0;
-                    setSalPf((b * 0.12).toFixed(2));
+                    setSalPf(calcCappedPf(b).toFixed(2));
                   }
                 }} /></div>
                 <div><label className="form-label">HRA</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salHra} onChange={e => setSalHra(e.target.value)} /></div>
@@ -1141,12 +1146,12 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
                 <div><label className="form-label">Education</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salEdu} onChange={e => setSalEdu(e.target.value)} /></div>
                 <div><label className="form-label">Fixed</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salFixed} onChange={e => setSalFixed(e.target.value)} /></div>
                 <div><label className="form-label">Roundoff</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salRoundoff} onChange={e => setSalRoundoff(e.target.value)} /></div>
-                <div><label className="form-label">PF (12% Basic)</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salPf} onChange={e => setSalPf(e.target.value)} /></div>
+                <div><label className="form-label">PF (12% Basic, Max ₹{pfCap})</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salPf} onChange={e => setSalPf(e.target.value)} /></div>
               </div>
               <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>Total Monthly Calculated:</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>PF (12% Basic): <strong style={{ color: '#f59e0b' }}>₹{(parseFloat(salPf) || 0).toFixed(2)}</strong></span>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>PF (12% Basic, Max ₹{pfCap}): <strong style={{ color: '#f59e0b' }}>₹{(parseFloat(salPf) || 0).toFixed(2)}</strong></span>
                   <span style={{ fontSize: '1.1rem', fontWeight: 700, color: '#10b981' }}>₹{totalMonthly}</span>
                 </div>
               </div>
