@@ -1129,7 +1129,7 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
 
             <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
               <h3 style={{ fontSize: '1.1rem', marginBottom: '1rem', color: 'var(--primary)' }}>Salary Breakup (Monthly)</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '10px', alignItems: 'end' }}>
                 <div><label className="form-label">Basic Salary</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salBasic} onChange={e => {
                   const val = e.target.value;
                   setSalBasic(val);
@@ -1146,7 +1146,7 @@ export default function ApplicantVerificationModal({ applicant: initialApplicant
                 <div><label className="form-label">Education</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salEdu} onChange={e => setSalEdu(e.target.value)} /></div>
                 <div><label className="form-label">Fixed</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salFixed} onChange={e => setSalFixed(e.target.value)} /></div>
                 <div><label className="form-label">Roundoff</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salRoundoff} onChange={e => setSalRoundoff(e.target.value)} /></div>
-                <div><label className="form-label">PF (12% Basic, Max ₹{pfCap})</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salPf} onChange={e => setSalPf(e.target.value)} /></div>
+                <div><label className="form-label" style={{ whiteSpace: 'nowrap', fontSize: '0.75rem' }} title={`PF (12% Basic, Max ₹${pfCap})`}>PF (Max ₹{pfCap})</label><input type="number" className="form-input-sm" style={{ width: '100%' }} value={salPf} onChange={e => setSalPf(e.target.value)} /></div>
               </div>
               <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>Total Monthly Calculated:</span>
