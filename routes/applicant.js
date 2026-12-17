@@ -2576,7 +2576,7 @@ router.get('/workspace-tasks', async (req, res) => {
         }
 
         const rows = await XlWorkspaceTask.findAll({
-            order: [['meetingDate', 'DESC'], ['meetingTime', 'DESC'], ['createdAt', 'DESC']]
+            order: [['meetingDate', 'DESC'], ['createdAt', 'DESC']]
         });
 
         const matched = rows

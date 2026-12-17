@@ -42,7 +42,13 @@ const EmployeeWorkspaceTasks: React.FC<EmployeeWorkspaceTasksProps> = ({ applica
         },
       });
       if (res.data?.success) {
-        setMeetings(res.data.meetings || []);
+        const sorted = [...(res.data.meetings || [])].sort((a: any, b: any) => {
+          const dA = String(a.meetingDate || '');
+          const dB = String(b.meetingDate || '');
+          if (dB !== dA) return dB.localeCompare(dA);
+          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        });
+        setMeetings(sorted);
       }
     } catch (e) {
       console.error('Failed to load assigned tasks:', e);

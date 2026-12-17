@@ -16061,7 +16061,7 @@ router.get('/workspace/tasks', async (req, res) => {
         const { ensureWorkspaceTable, serializeWorkspaceTask, getSavedDefaultMeetLink, getAccessEnabledEmployees } = require('../utils/workspaceHelper');
         await ensureWorkspaceTable();
         const [rows, defaultMeetLink, employees] = await Promise.all([
-            XlWorkspaceTask.findAll({ order: [['meetingDate', 'DESC'], ['meetingTime', 'DESC'], ['createdAt', 'DESC']] }),
+            XlWorkspaceTask.findAll({ order: [['meetingDate', 'DESC'], ['createdAt', 'DESC']] }),
             getSavedDefaultMeetLink(),
             getAccessEnabledEmployees()
         ]);

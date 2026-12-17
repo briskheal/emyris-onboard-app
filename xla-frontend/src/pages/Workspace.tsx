@@ -342,20 +342,27 @@ export default function Workspace() {
   }, [meetings]);
 
   const filteredMeetings = useMemo(() => {
-    return meetings.filter((m) => {
-      if (statusFilter !== 'all' && m.status !== statusFilter) return false;
-      if (regionFilter !== 'all' && (m.region || '') !== regionFilter) return false;
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        String(m.title || '').toLowerCase().includes(q) ||
-        String(m.assignedTo || '').toLowerCase().includes(q) ||
-        String(m.meetingWith || '').toLowerCase().includes(q) ||
-        String(m.region || '').toLowerCase().includes(q) ||
-        String(m.createdByName || '').toLowerCase().includes(q) ||
-        (m.taskItems || []).some((t: any) => String(t.title || '').toLowerCase().includes(q))
-      );
-    });
+    return meetings
+      .filter((m) => {
+        if (statusFilter !== 'all' && m.status !== statusFilter) return false;
+        if (regionFilter !== 'all' && (m.region || '') !== regionFilter) return false;
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          String(m.title || '').toLowerCase().includes(q) ||
+          String(m.assignedTo || '').toLowerCase().includes(q) ||
+          String(m.meetingWith || '').toLowerCase().includes(q) ||
+          String(m.region || '').toLowerCase().includes(q) ||
+          String(m.createdByName || '').toLowerCase().includes(q) ||
+          (m.taskItems || []).some((t: any) => String(t.title || '').toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        const dA = String(a.meetingDate || '');
+        const dB = String(b.meetingDate || '');
+        if (dB !== dA) return dB.localeCompare(dA);
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      });
   }, [meetings, statusFilter, regionFilter, searchQuery]);
 
   const getUserKey = (u: any) => String(u?.employeeId || u?.empCode || u?.uid || u?._id || u?.id || u?.email || '');

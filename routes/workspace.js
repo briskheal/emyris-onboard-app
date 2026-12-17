@@ -135,7 +135,7 @@ router.get('/tasks', async (req, res) => {
     await ensureWorkspaceTable();
 
     const [rows, defaultMeetLink, reportees] = await Promise.all([
-      XlWorkspaceTask.findAll({ order: [['meetingDate', 'DESC'], ['meetingTime', 'DESC'], ['createdAt', 'DESC']] }),
+      XlWorkspaceTask.findAll({ order: [['meetingDate', 'DESC'], ['createdAt', 'DESC']] }),
       getSavedDefaultMeetLink(user.region),
       resolveManagerReportees(user),
     ]);
