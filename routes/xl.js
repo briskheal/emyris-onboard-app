@@ -16118,7 +16118,7 @@ router.post('/workspace/tasks', async (req, res) => {
             ? taskItems.filter((t) => t.title && t.title.trim()).map((t, idx) => ({
                 id: t.id || `task-${Date.now()}-${idx + 1}`,
                 title: t.title.trim(),
-                followUpDate: t.followUpDate || meetingDate,
+                followUpDate: t.followUpDate || '',
                 frequency: String(t.frequency || '').trim(),
                 status: t.status || 'scheduled',
                 nextDate: t.nextDate || '',
@@ -16129,7 +16129,7 @@ router.post('/workspace/tasks', async (req, res) => {
             : [{
                 id: `task-${Date.now()}-1`,
                 title: (agenda || title).trim(),
-                followUpDate: meetingDate,
+                followUpDate: '',
                 frequency: '',
                 status: 'scheduled',
                 nextDate: '',

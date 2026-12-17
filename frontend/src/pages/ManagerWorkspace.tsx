@@ -228,7 +228,7 @@ export default function ManagerWorkspace() {
     meetingTime: '10:00',
     meetLink: 'https://meet.google.com/gzo-dhjh-okf',
     sendInvite: true,
-    taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
+    taskItems: [{ title: '', followUpDate: '', frequency: '' }],
   });
 
   // Update Task Modal & History Modal
@@ -427,7 +427,7 @@ export default function ManagerWorkspace() {
         assignedTo: user?.name || 'Regional Manager', assignedToEmail: user?.email || '',
         meetingWith: '', meetingWithEmail: '',
         meetingDate: todayStr, meetingTime: '10:00', meetLink: defaultMeetLink,
-        sendInvite: true, taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
+        sendInvite: true, taskItems: [{ title: '', followUpDate: '', frequency: '' }],
       });
     } catch (err: any) {
       setCreateError(err?.response?.data?.message || 'Failed to save regional assignment');
@@ -801,7 +801,7 @@ export default function ManagerWorkspace() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 800, fontSize: '13px', color: '#fff' }}>{m.title}</span>
                       <span style={{ fontSize: '11px', color: '#cbd5e1', background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', padding: '2px 7px' }}>
-                        Dt: {formatDDMMYYYY(m.meetingDate)}
+                        Assigned: {formatDDMMYYYY(m.meetingDate)}
                       </span>
                       <span style={{ fontSize: '11px', color: '#94a3b8' }}>By: <strong style={{ color: '#e2e8f0' }}>{m.assignedTo}</strong></span>
                       {(m.meetingWith || m.meetingWithEmail) && (
@@ -820,7 +820,8 @@ export default function ManagerWorkspace() {
                         <tr style={{ background: '#0f172a', color: '#94a3b8', fontSize: '10px', textTransform: 'uppercase' }}>
                           <th style={{ padding: '8px 10px', width: '40px' }}>#</th>
                           <th style={{ padding: '8px 10px' }}>Task</th>
-                          <th style={{ padding: '8px 10px', width: '100px' }}>Follow Up Dt</th>
+                          <th style={{ padding: '8px 10px', width: '100px' }}>Assigned Dt</th>
+                          <th style={{ padding: '8px 10px', width: '100px' }}>Follow-Up Dt</th>
                           <th style={{ padding: '8px 10px', width: '70px' }}>Freq</th>
                           <th style={{ padding: '8px 10px', width: '110px' }}>Status</th>
                           <th style={{ padding: '8px 10px', width: '310px' }}>Next Dt &amp; Discussion History</th>
@@ -831,11 +832,13 @@ export default function ManagerWorkspace() {
                         {tasks.map((t: any, i: number) => {
                           const st = getBadgeStyle(t.status);
                           const entries = getTaskHistoryEntries(m, t);
+                          const effectiveFollowUp = t.nextDate || t.followUpDate;
                           return (
                             <tr key={t.id} style={{ borderTop: '1px solid #334155' }}>
                               <td style={{ padding: '10px', color: '#94a3b8' }}>{i + 1}</td>
                               <td style={{ padding: '10px', color: '#e2e8f0' }}>{t.title}</td>
-                              <td style={{ padding: '10px', color: '#cbd5e1' }}>{formatDDMMYYYY(t.followUpDate)}</td>
+                              <td style={{ padding: '10px', color: '#94a3b8' }}>{formatDDMMYYYY(m.meetingDate)}</td>
+                              <td style={{ padding: '10px', color: '#fcd34d', fontWeight: 600 }}>{effectiveFollowUp ? formatDDMMYYYY(effectiveFollowUp) : '-'}</td>
                               <td style={{ padding: '10px', color: '#94a3b8' }}>{t.frequency || '-'}</td>
                               <td style={{ padding: '10px' }}><span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: st.bg, color: st.color, border: st.border }}>{st.label}</span></td>
                               <td style={{ padding: '10px', maxWidth: '300px' }}>
@@ -1067,7 +1070,7 @@ export default function ManagerWorkspace() {
                   <input value={newForm.meetingWithEmail} onChange={(e) => setNewForm({ ...newForm, meetingWithEmail: e.target.value })} placeholder="Auto-filled emails..." style={{ ...inputStyle, marginTop: '4px' }} />
                 </div>
                 <div>
-                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>DATE *</label>
+                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>ASSIGNED DATE *</label>
                   <input type="date" value={newForm.meetingDate} onChange={(e) => setNewForm({ ...newForm, meetingDate: e.target.value })} style={{ ...inputStyle, marginTop: '4px' }} />
                 </div>
                 <div>
@@ -1077,9 +1080,28 @@ export default function ManagerWorkspace() {
               </div>
 
               <div style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '8px', padding: '10px', display: 'grid', gap: '6px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
                   <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 700 }}>TASKS ASSIGNED (AUTO-MARKED TO ADMIN)</label>
-                  <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: [...newForm.taskItems, { title: '', followUpDate: newForm.meetingDate, frequency: '' }] })} style={{ background: 'none', border: 'none', color: '#34d399', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>+ Add Task Row</button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '10px', color: '#94a3b8' }}>Apply Follow-Up Dt to all:</span>
+                    <input
+                      type="date"
+                      title="Set Follow-Up Date for all task rows"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        setNewForm({ ...newForm, taskItems: newForm.taskItems.map((t) => ({ ...t, followUpDate: val })) });
+                      }}
+                      style={{ ...inputStyle, width: '120px', padding: '3px 6px', fontSize: '11px', color: '#fcd34d' }}
+                    />
+                    <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: [...newForm.taskItems, { title: '', followUpDate: '', frequency: '' }] })} style={{ background: 'none', border: 'none', color: '#34d399', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>+ Add Task Row</button>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) 115px 88px', gap: '6px', fontSize: '10px', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>
+                  <span>#</span>
+                  <span>Task Description</span>
+                  <span style={{ color: '#fcd34d' }}>Follow-Up Dt</span>
+                  <span>Freq</span>
                 </div>
                 {newForm.taskItems.map((item, idx) => (
                   <div key={idx} style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) 115px 88px', gap: '6px', alignItems: 'center' }}>

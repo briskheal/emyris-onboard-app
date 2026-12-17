@@ -239,7 +239,7 @@ export default function Workspace() {
     agenda: '',
     markedTo: ['Admin'],
     sendInvite: true,
-    taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
+    taskItems: [{ title: '', followUpDate: '', frequency: '' }],
   });
 
   // Reschedule / Forward Modal
@@ -451,7 +451,7 @@ export default function Workspace() {
         meetingWith: '', meetingWithEmail: '',
         meetingDate: todayStr, meetingTime: '10:00',
         meetLink: defaultMeetLink, agenda: '', markedTo: ['Admin'], sendInvite: true,
-        taskItems: [{ title: '', followUpDate: todayStr, frequency: '' }],
+        taskItems: [{ title: '', followUpDate: '', frequency: '' }],
       });
     } catch (err: any) {
       setCreateError(err?.response?.data?.message || err.message || 'Failed to save');
@@ -934,7 +934,7 @@ export default function Workspace() {
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <span className="font-bold text-white text-sm">{m.title}</span>
                     <span className="text-[11px] text-slate-200 bg-slate-900/90 border border-slate-700 rounded px-2 py-0.5">
-                      Dt: {formatDDMMYYYY(m.meetingDate)}
+                      Assigned: {formatDDMMYYYY(m.meetingDate)}
                     </span>
                     <span className="text-[11px] text-slate-400">
                       By: <strong className="text-slate-200">{m.assignedTo}</strong>
@@ -955,7 +955,8 @@ export default function Workspace() {
                       <tr>
                         <th className="p-2.5 w-10">#</th>
                         <th className="p-2.5">Task Description</th>
-                        <th className="p-2.5 w-28">Follow Up Dt</th>
+                        <th className="p-2.5 w-28">Assigned Dt</th>
+                        <th className="p-2.5 w-28">Follow-Up Dt</th>
                         <th className="p-2.5 w-20">Freq</th>
                         <th className="p-2.5 w-28">Status</th>
                         <th className="p-2.5 w-[310px]">Next Dt &amp; Discussion History</th>
@@ -965,11 +966,13 @@ export default function Workspace() {
                     <tbody className="divide-y divide-slate-800/70">
                       {tasks.map((t: any, idx: number) => {
                         const badge = getTaskBadge(t.status);
+                        const effectiveFollowUp = t.nextDate || t.followUpDate;
                         return (
                           <tr key={t.id} className="hover:bg-slate-900/40">
                             <td className="p-3 font-mono text-slate-400">{idx + 1}</td>
                             <td className="p-3 text-slate-200"><div className="line-clamp-2" title={t.title}>{t.title}</div></td>
-                            <td className="p-3 text-slate-300">{formatDDMMYYYY(t.followUpDate)}</td>
+                            <td className="p-3 text-slate-400">{formatDDMMYYYY(m.meetingDate)}</td>
+                            <td className="p-3 text-amber-300 font-medium">{effectiveFollowUp ? formatDDMMYYYY(effectiveFollowUp) : '-'}</td>
                             <td className="p-3 text-slate-400">{t.frequency || '-'}</td>
                             <td className="p-3">
                               <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>{badge.label}</span>
@@ -1282,9 +1285,28 @@ export default function Workspace() {
 
                 {/* Tasks Assigned */}
                 <div className="md:col-span-2 space-y-2 bg-slate-900/50 border border-slate-800 p-3 rounded-lg">
-                  <div className="flex justify-between items-center">
+                  <div className="flex flex-wrap justify-between items-center gap-2">
                     <label className="text-[11px] font-bold text-amber-400 uppercase">Tasks Assigned (1, 2, 3...)</label>
-                    <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: [...newForm.taskItems, { title: '', followUpDate: newForm.meetingDate, frequency: '' }] })} className="text-[11px] text-emerald-400 hover:underline font-semibold cursor-pointer">+ Add Task Row</button>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-slate-400">Apply Follow-Up Dt to all:</span>
+                      <input
+                        type="date"
+                        title="Set Follow-Up Date for all task rows"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (!val) return;
+                          setNewForm({ ...newForm, taskItems: newForm.taskItems.map((t) => ({ ...t, followUpDate: val })) });
+                        }}
+                        className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] text-amber-300"
+                      />
+                      <button type="button" onClick={() => setNewForm({ ...newForm, taskItems: [...newForm.taskItems, { title: '', followUpDate: '', frequency: '' }] })} className="text-[11px] text-emerald-400 hover:underline font-semibold cursor-pointer">+ Add Task Row</button>
+                    </div>
+                  </div>
+                  <div className="hidden sm:grid grid-cols-12 gap-2 text-[10px] font-bold uppercase text-slate-400 px-0.5">
+                    <span className="col-span-1">#</span>
+                    <span className="col-span-5">Task Description</span>
+                    <span className="col-span-3 text-amber-300">Follow-Up Date</span>
+                    <span className="col-span-2">Freq</span>
                   </div>
                   {newForm.taskItems.map((item, idx) => (
                     <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
