@@ -1070,8 +1070,8 @@ export default function ManagerWorkspace() {
                   <input value={newForm.meetingWithEmail} onChange={(e) => setNewForm({ ...newForm, meetingWithEmail: e.target.value })} placeholder="Auto-filled emails..." style={{ ...inputStyle, marginTop: '4px' }} />
                 </div>
                 <div>
-                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>ASSIGNED DATE *</label>
-                  <input type="date" value={newForm.meetingDate} onChange={(e) => setNewForm({ ...newForm, meetingDate: e.target.value })} style={{ ...inputStyle, marginTop: '4px' }} />
+                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>ASSIGNED DATE (AUTO)</label>
+                  <input type="date" value={todayStr} readOnly title="Automatically set to today's date" style={{ ...inputStyle, marginTop: '4px', opacity: 0.75, cursor: 'not-allowed' }} />
                 </div>
                 <div>
                   <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>TIME *</label>

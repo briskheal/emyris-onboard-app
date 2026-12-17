@@ -198,9 +198,12 @@ router.post('/tasks', async (req, res) => {
       sendInvite = true,
     } = body;
 
-    if (!title || !assignedTo || !meetingWith || !meetingDate || !meetingTime) {
-      return res.status(400).json({ success: false, message: 'Title, Assigned To, Meeting With, Date, and Time are required.' });
+    if (!title || !assignedTo || !meetingWith || !meetingTime) {
+      return res.status(400).json({ success: false, message: 'Title, Assigned To, Meeting With, and Time are required.' });
     }
+
+    const nowD = new Date();
+    const assignedDate = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
 
     const markedTo = Array.from(new Set(['Admin', 'Manager', ...(Array.isArray(body.markedTo) ? body.markedTo : [])]));
     const region = String(body.region || user.region || 'Regional').trim();
@@ -239,7 +242,7 @@ router.post('/tasks', async (req, res) => {
       actionType: 'scheduled',
       discussion: agenda || `[${region}] Regional assignment by ${user.name} (Marked to Admin).`,
       markedTo,
-      meetingDate,
+      meetingDate: assignedDate,
       meetingTime,
       meetLink: finalMeetLink,
     }];
@@ -253,7 +256,7 @@ router.post('/tasks', async (req, res) => {
       assignedToUserId: String(assignedToUserId || '').trim(),
       meetingWith: meetingWith.trim(),
       meetingWithEmail: String(meetingWithEmail || '').trim(),
-      meetingDate,
+      meetingDate: assignedDate,
       meetingTime,
       meetLink: finalMeetLink,
       agenda: String(agenda || '').trim(),

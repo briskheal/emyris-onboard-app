@@ -1275,8 +1275,8 @@ export default function Workspace() {
                   <input value={newForm.meetingWithEmail} onChange={(e) => setNewForm({ ...newForm, meetingWithEmail: e.target.value })} placeholder="Auto-filled participant emails..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase">Assigned Date *</label>
-                  <input type="date" value={newForm.meetingDate} onChange={(e) => setNewForm({ ...newForm, meetingDate: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                  <label className="text-[11px] font-bold text-slate-400 uppercase">Assigned Date (Auto)</label>
+                  <input type="date" value={todayStr} readOnly className="w-full bg-slate-900/60 border border-slate-700/80 rounded-lg px-3 py-2 text-xs text-slate-300 cursor-not-allowed" title="Automatically set to today's date" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-400 uppercase">Meeting Time *</label>

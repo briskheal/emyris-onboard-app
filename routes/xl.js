@@ -16106,9 +16106,12 @@ router.post('/workspace/tasks', async (req, res) => {
             sendInvite = false
         } = req.body || {};
 
-        if (!title || !assignedTo || !meetingWith || !meetingDate || !meetingTime) {
-            return res.status(400).json({ success: false, message: 'Title, Assigned To, Meeting With, Date, and Time are required.' });
+        if (!title || !assignedTo || !meetingWith || !meetingTime) {
+            return res.status(400).json({ success: false, message: 'Title, Assigned To, Meeting With, and Time are required.' });
         }
+
+        const nowD = new Date();
+        const assignedDate = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
 
         const finalMeetLink = meetingMode === 'Google Meet'
             ? (String(meetLink || '').trim() || await getSavedDefaultMeetLink())
@@ -16145,7 +16148,7 @@ router.post('/workspace/tasks', async (req, res) => {
             actionType: 'scheduled',
             discussion: agenda || `Assigned ${normalizedTasks.length} task(s) to ${assignedTo} (with ${meetingWith}) via ${meetingMode}.`,
             markedTo: Array.isArray(markedTo) ? markedTo : ['Admin'],
-            meetingDate,
+            meetingDate: assignedDate,
             meetingTime,
             meetLink: finalMeetLink
         }];
@@ -16159,7 +16162,7 @@ router.post('/workspace/tasks', async (req, res) => {
             assignedToUserId: String(assignedToUserId || '').trim(),
             meetingWith: meetingWith.trim(),
             meetingWithEmail: String(meetingWithEmail || '').trim(),
-            meetingDate,
+            meetingDate: assignedDate,
             meetingTime,
             meetLink: finalMeetLink,
             agenda: String(agenda || '').trim(),
